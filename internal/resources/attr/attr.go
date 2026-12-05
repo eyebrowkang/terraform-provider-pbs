@@ -68,6 +68,26 @@ func Comment() schema.StringAttribute {
 	}
 }
 
+// Secret wraps a validator of a secret, such as a password, so that its error doesn't repeat
+// the value: validators such as stringvalidator.RegexMatches quote the value they reject,
+// and Sensitive doesn't hide it there.
+func Secret(v validator.String) validator.String {
+	return secret{v}
+}
+
+type secret struct {
+	validator.String
+}
+
+func (s secret) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	var inner validator.StringResponse
+	s.String.ValidateString(ctx, req, &inner)
+	if inner.Diagnostics.HasError() {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Attribute Value",
+			fmt.Sprintf("Attribute %s %s.", req.Path, s.Description(ctx)))
+	}
+}
+
 // trimmed checks that a string isn't empty and doesn't start or end with whitespace.
 // strings.TrimSpace trims the same characters as Rust's trim, which PBS uses: those with
 // Unicode's White_Space property.

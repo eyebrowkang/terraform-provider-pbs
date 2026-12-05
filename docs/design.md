@@ -114,7 +114,8 @@ job updates in one apply would fail.
 
 - Secrets that the configuration gives to PBS, such as a remote's password, are write-only
   attributes and never reach the plan or the state. A change is made by changing the
-  matching version attribute: `password_wo` goes with `password_wo_version`.
+  matching version attribute: `password_wo` goes with `password_wo_version`. Errors about a
+  secret, such as a failed validation, don't repeat it.
 - PBS generates a token's secret when it creates the token and returns it only then. It has
   to be in the state to be used, as a `Sensitive` attribute. State with token secrets has to
   be stored encrypted.

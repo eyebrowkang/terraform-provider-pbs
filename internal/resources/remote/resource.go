@@ -118,8 +118,8 @@ func (r *remote) Schema(_ context.Context, _ resource.SchemaRequest, resp *resou
 				Sensitive: true,
 				WriteOnly: true,
 				Validators: []validator.String{
-					stringvalidator.LengthBetween(1, 1024),
-					stringvalidator.RegexMatches(passwordPattern, ""),
+					attr.Secret(stringvalidator.LengthBetween(1, 1024)),
+					attr.Secret(stringvalidator.RegexMatches(passwordPattern, "")),
 				},
 			},
 			"password_wo_version": schema.Int64Attribute{

@@ -16,6 +16,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/provider"
 )
@@ -71,6 +73,7 @@ func TestResourcesMatchAPI(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			checkResource(t, api, sp, s)
 			checkWriteOnly(t, s)
+			checkSecretsStaySecret(t, s)
 		})
 	}
 }
@@ -123,6 +126,29 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 		if _, ok := create[apiName(strings.TrimSuffix(attrName, "_wo"))]; !ok {
 			if _, ok := sp.providerOnly[attrName]; !ok {
 				t.Errorf("attribute %s isn't a property of %s and isn't listed as provider-only", attrName, sp.create)
+			}
+		}
+	}
+}
+
+// checkSecretsStaySecret checks that the validators of sensitive attributes don't repeat
+// the value in their errors.
+func checkSecretsStaySecret(t *testing.T, s schema.Schema) {
+	ctx := context.Background()
+	// Too long, and with control characters: it fails length and pattern validators.
+	value := strings.Repeat("\x01leaked", 200)
+	for _, name := range sortedKeys(s.Attributes) {
+		a, ok := s.Attributes[name].(schema.StringAttribute)
+		if !ok || !a.Sensitive {
+			continue
+		}
+		for _, v := range a.Validators {
+			var resp validator.StringResponse
+			v.ValidateString(ctx, validator.StringRequest{Path: path.Root(name), ConfigValue: types.StringValue(value)}, &resp)
+			for _, d := range resp.Diagnostics {
+				if strings.Contains(d.Summary()+d.Detail(), "leaked") {
+					t.Errorf("%s: the validator %q repeats the value in its error", name, v.Description(ctx))
+				}
 			}
 		}
 	}

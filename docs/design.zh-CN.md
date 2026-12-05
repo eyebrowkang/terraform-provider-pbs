@@ -98,7 +98,8 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 ### 密钥
 
 - 配置交给 PBS 的密钥（例如 remote 的密码）是 write-only 属性，不进 plan，也不进 state。要修改，
-  就改对应的版本属性：`password_wo` 和 `password_wo_version` 配对。
+  就改对应的版本属性：`password_wo` 和 `password_wo_version` 配对。关于密钥的错误信息（例如校验
+  失败）不会重复密钥本身。
 - token 的 secret 由 PBS 在创建 token 时生成，只返回这一次。它必须在 state 里才能被使用，是
   `Sensitive` 属性。存有 token secret 的 state 要加密保存。
 - `secret_version` 改变时，provider 用 PBS 的 `regenerate` 原地更换 token 的 secret。如果改为
