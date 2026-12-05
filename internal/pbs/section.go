@@ -86,13 +86,14 @@ func (s Section[T]) notFound(ctx context.Context, id string, err error) error {
 }
 
 // updateBody returns the body of an update: v's properties without the ID, and "delete"
-// with the optional properties that aren't set.
-func updateBody(v any, idKey string) (map[string]any, error) {
+// with the optional properties that aren't set. The properties stay raw JSON, so values such
+// as large integers are sent exactly as v has them.
+func updateBody(v any, idKey string) (map[string]json.RawMessage, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
-	var body map[string]any
+	var body map[string]json.RawMessage
 	if err := json.Unmarshal(b, &body); err != nil {
 		return nil, err
 	}
@@ -108,7 +109,10 @@ func updateBody(v any, idKey string) (map[string]any, error) {
 		}
 	}
 	if len(clear) > 0 {
-		body["delete"] = clear
+		body["delete"], err = json.Marshal(clear)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return body, nil
 }

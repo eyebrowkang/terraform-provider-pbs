@@ -1,6 +1,7 @@
 package pbs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,9 +33,14 @@ func TestUpdateBody(t *testing.T) {
 			want: map[string]any{"required": "r", "delete": []any{"optional", "number"}},
 		},
 		{
+			name: "integers beyond float64's precision are kept",
+			in:   testObject{ID: "x", Required: "r", Optional: ptr("o"), Number: ptr(int64(9007199254740993))},
+			want: map[string]any{"required": "r", "optional": "o", "number": json.Number("9007199254740993")},
+		},
+		{
 			name: "set properties are sent",
 			in:   testObject{ID: "x", Required: "r", Optional: ptr(""), Number: ptr(int64(0)), Secret: ptr("s")},
-			want: map[string]any{"required": "r", "optional": "", "number": float64(0), "secret": "s"},
+			want: map[string]any{"required": "r", "optional": "", "number": json.Number("0"), "secret": "s"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,10 +48,12 @@ func TestUpdateBody(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Compare the JSON that's sent.
+			// Compare the JSON that's sent, with numbers as written.
 			b, _ := json.Marshal(body)
 			var got map[string]any
-			_ = json.Unmarshal(b, &got)
+			d := json.NewDecoder(bytes.NewReader(b))
+			d.UseNumber()
+			_ = d.Decode(&got)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("body = %v, want %v", got, tc.want)
 			}
