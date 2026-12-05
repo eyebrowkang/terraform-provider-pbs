@@ -1,0 +1,18 @@
+---
+page_title: "Provider: Proxmox Backup Server"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# Proxmox Backup Server Provider
+
+{{ .Description | trimspace }} It supports PBS 4 and authenticates with an API token.
+
+The [design document](https://github.com/eyebrowkang/terraform-provider-pbs/blob/main/docs/design.md)
+describes what the provider manages, how its resources behave and what it leaves out.
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}
