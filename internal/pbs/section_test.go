@@ -12,11 +12,12 @@ import (
 )
 
 type testObject struct {
-	ID       string  `json:"id"`
-	Required string  `json:"required"`
-	Optional *string `json:"optional,omitempty"`
-	Number   *int64  `json:"number,omitempty"`
-	Secret   *string `json:"secret,omitempty" pbs:"keep"`
+	ID       string   `json:"id"`
+	Required string   `json:"required"`
+	Optional *string  `json:"optional,omitempty"`
+	Number   *int64   `json:"number,omitempty"`
+	Secret   *string  `json:"secret,omitempty" pbs:"keep"`
+	List     []string `json:"list,omitempty"`
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -30,17 +31,22 @@ func TestUpdateBody(t *testing.T) {
 		{
 			name: "unset optional properties are cleared",
 			in:   testObject{ID: "x", Required: "r"},
-			want: map[string]any{"required": "r", "delete": []any{"optional", "number"}},
+			want: map[string]any{"required": "r", "delete": []any{"optional", "number", "list"}},
 		},
 		{
 			name: "integers beyond float64's precision are kept",
-			in:   testObject{ID: "x", Required: "r", Optional: ptr("o"), Number: ptr(int64(9007199254740993))},
-			want: map[string]any{"required": "r", "optional": "o", "number": json.Number("9007199254740993")},
+			in:   testObject{ID: "x", Required: "r", Optional: ptr("o"), Number: ptr(int64(9007199254740993)), List: []string{"a"}},
+			want: map[string]any{"required": "r", "optional": "o", "number": json.Number("9007199254740993"), "list": []any{"a"}},
 		},
 		{
 			name: "set properties are sent",
-			in:   testObject{ID: "x", Required: "r", Optional: ptr(""), Number: ptr(int64(0)), Secret: ptr("s")},
-			want: map[string]any{"required": "r", "optional": "", "number": json.Number("0"), "secret": "s"},
+			in:   testObject{ID: "x", Required: "r", Optional: ptr(""), Number: ptr(int64(0)), Secret: ptr("s"), List: []string{"a", "b"}},
+			want: map[string]any{"required": "r", "optional": "", "number": json.Number("0"), "secret": "s", "list": []any{"a", "b"}},
+		},
+		{
+			name: "an empty list is cleared",
+			in:   testObject{ID: "x", Required: "r", Optional: ptr("o"), Number: ptr(int64(1)), List: []string{}},
+			want: map[string]any{"required": "r", "optional": "o", "number": json.Number("1"), "delete": []any{"list"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,7 +199,7 @@ func TestUpdateSendsBodyToObjectPath(t *testing.T) {
 	if gotPath != "/api2/json/test/a%2Fb" {
 		t.Errorf("path = %s", gotPath)
 	}
-	want := map[string]any{"required": "r", "number": float64(1), "delete": []any{"optional"}}
+	want := map[string]any{"required": "r", "number": float64(1), "delete": []any{"optional", "list"}}
 	if !reflect.DeepEqual(gotBody, want) {
 		t.Errorf("body = %v, want %v", gotBody, want)
 	}

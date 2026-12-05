@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -31,6 +32,12 @@ type spec struct {
 	providerOnly map[string]string
 	// unmodeled are the API properties that the resource doesn't have, with the reason.
 	unmodeled map[string]string
+	// replaces are the attributes that replace the resource although the API can update
+	// them, with the reason.
+	replaces map[string]string
+	// uncleared are the optional properties that the API can't clear, with what the
+	// provider does instead.
+	uncleared map[string]string
 }
 
 // specs lists every resource of the provider.
@@ -46,6 +53,20 @@ var specs = map[string]spec{
 	"pbs_remote": {
 		create: "POST /config/remote",
 		update: "PUT /config/remote/{name}",
+	},
+	"pbs_sync_job": {
+		create: "POST /config/sync",
+		update: "PUT /config/sync/{id}",
+		unmodeled: map[string]string{
+			"active-encryption-key": "PBS moves a replaced key into associated-key, which needs its own design",
+			"associated-key":        "see active-encryption-key",
+		},
+		replaces: map[string]string{
+			"sync_direction": "a pull job with resync-corrupt can't become a push job: PBS can't clear it, and push jobs reject it",
+		},
+		uncleared: map[string]string{
+			"resync-corrupt": "the provider sends false",
+		},
 	},
 }
 
@@ -95,6 +116,16 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 			t.Errorf("unmodeled %s is an attribute", apiName)
 		}
 	}
+	for attrName, reason := range sp.replaces {
+		if a, ok := s.Attributes[attrName]; !ok || !hasRequiresReplace(a) {
+			t.Errorf("replaces %s (%s) isn't an attribute that replaces the resource", attrName, reason)
+		}
+	}
+	for apiName, reason := range sp.uncleared {
+		if slices.Contains(deletable, apiName) {
+			t.Errorf("uncleared %s (%s): the API can clear it", apiName, reason)
+		}
+	}
 	for attrName, reason := range sp.providerOnly {
 		if _, ok := s.Attributes[attrName]; !ok {
 			t.Errorf("provider-only %s (%s) isn't an attribute", attrName, reason)
@@ -115,8 +146,8 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 		}
 		checkAttribute(t, attrName, attr, create[apiName], attributeFacts{
 			identity:  slices.Contains(identity, apiName),
-			updatable: hasKey(update, apiName) && !slices.Contains(identity, apiName),
-			deletable: slices.Contains(deletable, apiName),
+			updatable: hasKey(update, apiName) && !slices.Contains(identity, apiName) && !hasKey(sp.replaces, attrName),
+			deletable: slices.Contains(deletable, apiName) || hasKey(sp.uncleared, apiName),
 		})
 	}
 	for _, attrName := range sortedKeys(s.Attributes) {
@@ -185,7 +216,7 @@ func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property
 	t.Helper()
 	ctx := context.Background()
 
-	wantType := map[string]string{"string": "string", "integer": "int64", "boolean": "bool"}[p.Type]
+	wantType := map[string]string{"string": "string", "integer": "int64", "boolean": "bool", "array": "list"}[p.Type]
 	if got := attributeType(attr); got != wantType {
 		t.Errorf("%s: type %s, want %s for the API's %s", name, got, wantType, p.Type)
 	}
@@ -196,14 +227,12 @@ func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property
 	}
 
 	if b, ok := attr.(schema.BoolAttribute); ok {
-		// A boolean has PBS's default and is never null.
-		apiDefault, ok := p.Default.(bool)
-		switch {
-		case !ok:
-			t.Errorf("%s: the API has no boolean default", name)
-		case b.Default == nil:
+		// A boolean has PBS's default and is never null. PBS reads a boolean without a default
+		// that isn't set as false.
+		apiDefault, _ := p.Default.(bool)
+		if b.Default == nil {
 			t.Errorf("%s: no default, want %v", name, apiDefault)
-		default:
+		} else {
 			var resp defaults.BoolResponse
 			b.Default.DefaultBool(ctx, defaults.BoolRequest{Path: path.Root(name)}, &resp)
 			if resp.PlanValue.ValueBool() != apiDefault {
@@ -228,7 +257,12 @@ func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property
 	}
 
 	got := validatorDescriptions(attr)
-	for _, want := range expectedValidators(t, name, p) {
+	want := expectedValidators(t, name, p)
+	if p.Type == "array" {
+		// A list can't be empty: unset means none.
+		want = append(want, listvalidator.SizeAtLeast(1).Description(ctx))
+	}
+	for _, want := range want {
 		if !slices.Contains(got, want) {
 			t.Errorf("%s: no validator %q; it has %q", name, want, got)
 		}
@@ -289,13 +323,17 @@ func resourceSchemas(t *testing.T) map[string]schema.Schema {
 }
 
 func attributeType(attr schema.Attribute) string {
-	switch attr.(type) {
+	switch a := attr.(type) {
 	case schema.StringAttribute:
 		return "string"
 	case schema.Int64Attribute:
 		return "int64"
 	case schema.BoolAttribute:
 		return "bool"
+	case schema.ListAttribute:
+		if a.ElementType == types.StringType {
+			return "list"
+		}
 	}
 	return fmt.Sprintf("%T", attr)
 }
@@ -309,6 +347,10 @@ func validatorDescriptions(attr schema.Attribute) []string {
 			out = append(out, v.Description(ctx))
 		}
 	case schema.Int64Attribute:
+		for _, v := range a.Validators {
+			out = append(out, v.Description(ctx))
+		}
+	case schema.ListAttribute:
 		for _, v := range a.Validators {
 			out = append(out, v.Description(ctx))
 		}

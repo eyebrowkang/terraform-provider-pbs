@@ -17,9 +17,10 @@ var ErrNotFound = errors.New("not found")
 // Section is one type of object in a PBS configuration file, such as the prune jobs under
 // /config/prune. Each object has an ID, which is also the last part of its path.
 //
-// T is a struct whose fields carry the API's property names as JSON tags. A pointer field
-// is an optional property: nil means that it isn't set. A field tagged `pbs:"keep"` is only
-// sent when it isn't nil and is never cleared, such as a password that PBS doesn't return.
+// T is a struct whose fields carry the API's property names as JSON tags. A pointer or slice
+// field is an optional property: nil, or an empty slice, means that it isn't set. A field
+// tagged `pbs:"keep"` is only sent when it's set and is never cleared: a password that PBS
+// doesn't return, or a property that the API can't clear.
 type Section[T any] struct {
 	c     *Client
 	path  string
@@ -104,7 +105,9 @@ func updateBody(v any, idKey string) (map[string]json.RawMessage, error) {
 	for i := range rv.NumField() {
 		field := rv.Type().Field(i)
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if field.Type.Kind() == reflect.Pointer && rv.Field(i).IsNil() && field.Tag.Get("pbs") != "keep" {
+		f := rv.Field(i)
+		unset := (f.Kind() == reflect.Pointer && f.IsNil()) || (f.Kind() == reflect.Slice && f.Len() == 0)
+		if unset && field.Tag.Get("pbs") != "keep" {
 			clear = append(clear, name)
 		}
 	}
