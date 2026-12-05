@@ -1,0 +1,114 @@
+package pbs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+)
+
+// ErrNotFound means that the object doesn't exist on the server.
+var ErrNotFound = errors.New("not found")
+
+// Section is one type of object in a PBS configuration file, such as the prune jobs under
+// /config/prune. Each object has an ID, which is also the last part of its path.
+//
+// T is a struct whose fields carry the API's property names as JSON tags. A pointer field
+// is an optional property: nil means that it isn't set. A field tagged `pbs:"keep"` is only
+// sent when it isn't nil and is never cleared, such as a password that PBS doesn't return.
+type Section[T any] struct {
+	c     *Client
+	path  string
+	idKey string
+}
+
+func newSection[T any](c *Client, path, idKey string) Section[T] {
+	return Section[T]{c: c, path: path, idKey: idKey}
+}
+
+// Get returns the object with the given ID, or ErrNotFound.
+func (s Section[T]) Get(ctx context.Context, id string) (T, error) {
+	var v T
+	err := s.c.do(ctx, http.MethodGet, s.path+path(id), nil, nil, &v)
+	if err != nil {
+		return v, s.notFound(ctx, id, err)
+	}
+	return v, nil
+}
+
+// Create creates the object.
+func (s Section[T]) Create(ctx context.Context, v T) error {
+	return s.c.do(ctx, http.MethodPost, s.path, nil, v, nil)
+}
+
+// Update replaces the object's properties with v's: it sends the properties that are set,
+// and clears the ones that aren't with the API's "delete" parameter.
+func (s Section[T]) Update(ctx context.Context, id string, v T) error {
+	body, err := updateBody(v, s.idKey)
+	if err != nil {
+		return err
+	}
+	return s.c.do(ctx, http.MethodPut, s.path+path(id), nil, body, nil)
+}
+
+// Delete deletes the object. An object that doesn't exist is no error.
+func (s Section[T]) Delete(ctx context.Context, id string) error {
+	err := s.c.do(ctx, http.MethodDelete, s.path+path(id), nil, nil, nil)
+	if err != nil {
+		if err := s.notFound(ctx, id, err); errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+// notFound turns err into ErrNotFound if the object doesn't exist. PBS answers with HTTP 400
+// for a missing object, as for other errors, so the list of objects decides, not the
+// message.
+func (s Section[T]) notFound(ctx context.Context, id string, err error) error {
+	var pbsErr *Error
+	if !errors.As(err, &pbsErr) || pbsErr.StatusCode != http.StatusBadRequest {
+		return err
+	}
+	var objects []map[string]any
+	if listErr := s.c.do(ctx, http.MethodGet, s.path, nil, nil, &objects); listErr != nil {
+		return err
+	}
+	if slices.ContainsFunc(objects, func(o map[string]any) bool { return o[s.idKey] == id }) {
+		return err
+	}
+	return fmt.Errorf("%s%s: %w", s.path, path(id), ErrNotFound)
+}
+
+// updateBody returns the body of an update: v's properties without the ID, and "delete"
+// with the optional properties that aren't set.
+func updateBody(v any, idKey string) (map[string]any, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var body map[string]any
+	if err := json.Unmarshal(b, &body); err != nil {
+		return nil, err
+	}
+	delete(body, idKey)
+
+	var clear []string
+	rv := reflect.ValueOf(v)
+	for i := range rv.NumField() {
+		field := rv.Type().Field(i)
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if field.Type.Kind() == reflect.Pointer && rv.Field(i).IsNil() && field.Tag.Get("pbs") != "keep" {
+			clear = append(clear, name)
+		}
+	}
+	if len(clear) > 0 {
+		body["delete"] = clear
+	}
+	return body, nil
+}

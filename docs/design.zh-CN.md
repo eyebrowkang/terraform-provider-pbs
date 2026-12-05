@@ -63,9 +63,10 @@ provider 支持 PBS 4 和 Terraform 1.11 及以上（write-only 属性）。它�
 
 - 没有设置的属性就是 PBS 的默认值。从配置里删掉一个属性，会用 API 的 `delete` 参数在 PBS 上清除它，
   不会保留旧值。
-- PBS 只返回设置过的参数（每种对象都实测过），所以属性是 `Optional`。PBS 总会返回值的属性，例如
-  ACL 条目的 `propagate`，默认值就是 PBS 的默认值。`Computed` 只用于 PBS 生成的值，例如 token 的
-  secret。
+- PBS 只返回设置过的参数（每种对象都实测过），所以属性是 `Optional`。`Computed` 只用于 PBS 生成的
+  值，例如 token 的 secret。
+- 布尔属性的默认值是 PBS 的默认值，永远不是 null。PBS 不保存等于默认值的布尔参数（它会丢掉
+  `disable = false`），所以 provider 写入默认值时清除这个参数，读到没有设置的参数时当作默认值。
 - 更新时发送资源管理的全部属性：设置了的发送值，没设置的放进 `delete`。更新之后，对象就是 plan
   显示的样子。
 - provider 没有建模的 PBS 参数从不发送，保持原样。一致性测试列出每一个这样的参数和理由
@@ -129,6 +130,8 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 删除不存在的 ACL 条目也会成功，所以 token 已经被删除时，销毁它的 `pbs_acl` 不会失败。
 - PBS 接受引用了不存在的 datastore 或 remote 的任务和 ACL 条目。provider 也不检查：资源之间的
   引用决定 Terraform 的执行顺序。
+- namespace 属性（`ns`）不能是空字符串，不设置就表示根 namespace：PBS 创建时会保存空的
+  namespace，更新时却会丢掉或忽略它。
 - `pbs_user` 不设置密码。只用 API token 的用户不需要密码，人的密码由本人设置。
 - token 的 secret 在 state 里。
 
