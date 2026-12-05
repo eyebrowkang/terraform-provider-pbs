@@ -22,6 +22,7 @@ import (
 var (
 	idPattern      = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
 	commentPattern = regexp.MustCompile(`^[[:^cntrl:]]*$`)
+	authIDPattern  = regexp.MustCompile(`^(?:(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)|(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))$`)
 	nsPattern      = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
 )
 
@@ -46,6 +47,11 @@ func Store(description string) schema.StringAttribute {
 		Required:            true,
 		Validators:          idValidators(),
 	}
+}
+
+// AuthIDValidators check a user ID or an API token ID, such as "sync@pbs" or "sync@pbs!main".
+func AuthIDValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthBetween(3, 64), stringvalidator.RegexMatches(authIDPattern, "")}
 }
 
 // Comment is a single-line comment of up to 128 characters. It can't be empty or start or end

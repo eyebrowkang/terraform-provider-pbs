@@ -127,9 +127,9 @@ job updates in one apply would fail.
 - Values are validated at plan time where the API schema allows it: patterns, ranges and
   enumerations.
 - Error messages keep PBS's own text.
-- PBS answers a request for a missing object with HTTP 400 and a message, not 404. Before
-  removing an object from the state, the provider confirms that it's gone by listing the
-  objects. It doesn't match the message text.
+- PBS mostly answers a request for a missing object with HTTP 400 and a message; some
+  deletes answer 404. Before removing an object from the state, the provider confirms that
+  it's gone by listing the objects. It doesn't match the message text.
 - Creating and deleting a datastore run as PBS tasks. The provider waits for the task, with a
   timeout. The request itself succeeds even when the task then fails (for example on a
   non-empty directory), so the task's result decides. A failed task reports its status and
@@ -196,7 +196,7 @@ All tests run with Go and Docker, locally and in CI.
   For each resource the tests cover create, update, clearing attributes, import and destroy,
   and the guarantees above: data kept after destroying a datastore, a namespace with backups
   that can't be destroyed. They also check the PBS behaviors this document relies on, such as
-  HTTP 400 for a missing object.
+  the status codes for a missing object.
 - The examples in the documentation run in the tests.
 
 ## Documentation

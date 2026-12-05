@@ -39,13 +39,26 @@ func TestAccVersion(t *testing.T) {
 
 // PBS answers a request for a missing object with HTTP 400 and a message, not 404. The
 // provider relies on this (docs/design.md, Errors).
-func TestAccMissingObjectIs400(t *testing.T) {
-	err := accClient(t).do(context.Background(), http.MethodGet, "/config/prune/missing", nil, nil, nil)
-	var pbsErr *Error
-	if !errors.As(err, &pbsErr) {
-		t.Fatalf("err = %v, want *Error", err)
-	}
-	if pbsErr.StatusCode != http.StatusBadRequest || pbsErr.Message != "no such prune 'missing'" {
-		t.Errorf("error = %+v", pbsErr)
+// The status codes for a missing object, which notFound relies on.
+func TestAccMissingObjectStatus(t *testing.T) {
+	c := accClient(t)
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		message      string
+	}{
+		{http.MethodGet, "/config/prune/missing", http.StatusBadRequest, "no such prune 'missing'"},
+		{http.MethodGet, "/config/remote/missing", http.StatusBadRequest, "no such remote 'missing'"},
+		{http.MethodDelete, "/config/remote/missing", http.StatusNotFound, "remote 'missing' does not exist."},
+	} {
+		err := c.do(context.Background(), tc.method, tc.path, nil, nil, nil)
+		var pbsErr *Error
+		if !errors.As(err, &pbsErr) {
+			t.Errorf("%s %s: err = %v, want *Error", tc.method, tc.path, err)
+			continue
+		}
+		if pbsErr.StatusCode != tc.status || pbsErr.Message != tc.message {
+			t.Errorf("%s %s: error = %+v", tc.method, tc.path, pbsErr)
+		}
 	}
 }

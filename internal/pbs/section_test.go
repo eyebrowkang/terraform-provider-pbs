@@ -149,6 +149,35 @@ func TestDeleteMissingSucceeds(t *testing.T) {
 	}
 }
 
+func TestDeleteMissingWith404Succeeds(t *testing.T) {
+	// Some deletes, such as a remote's, answer 404 for a missing object.
+	s := fakeSection(t, nil, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, "remote 'a' does not exist.")
+			return true
+		}
+		return false
+	})
+	if err := s.Delete(context.Background(), "a"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDelete404OfExistingObjectIsKept(t *testing.T) {
+	// The list decides, not the status.
+	s := fakeSection(t, map[string]testObject{"a": {ID: "a"}}, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		return false
+	})
+	if err := s.Delete(context.Background(), "a"); err == nil {
+		t.Fatal("no error")
+	}
+}
+
 func TestUpdateSendsBodyToObjectPath(t *testing.T) {
 	var gotPath string
 	var gotBody map[string]any

@@ -41,6 +41,10 @@ var specs = map[string]spec{
 		create: "POST /config/verify",
 		update: "PUT /config/verify/{id}",
 	},
+	"pbs_remote": {
+		create: "POST /config/remote",
+		update: "PUT /config/remote/{name}",
+	},
 }
 
 func TestEveryResourceHasASpec(t *testing.T) {
@@ -66,6 +70,7 @@ func TestResourcesMatchAPI(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			checkResource(t, api, sp, s)
+			checkWriteOnly(t, s)
 		})
 	}
 }
@@ -95,6 +100,9 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 
 	for _, apiName := range sortedKeys(create) {
 		attrName := attributeName(apiName)
+		if _, ok := s.Attributes[attrName+"_wo"]; ok {
+			attrName += "_wo"
+		}
 		attr, ok := s.Attributes[attrName]
 		if !ok {
 			if _, ok := sp.unmodeled[apiName]; !ok {
@@ -109,10 +117,36 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 		})
 	}
 	for _, attrName := range sortedKeys(s.Attributes) {
-		if _, ok := create[apiName(attrName)]; !ok {
+		if strings.HasSuffix(attrName, "_wo_version") {
+			continue
+		}
+		if _, ok := create[apiName(strings.TrimSuffix(attrName, "_wo"))]; !ok {
 			if _, ok := sp.providerOnly[attrName]; !ok {
 				t.Errorf("attribute %s isn't a property of %s and isn't listed as provider-only", attrName, sp.create)
 			}
+		}
+	}
+}
+
+// checkWriteOnly checks that the write-only attributes are the ones named x_wo, each with an
+// x_wo_version, and that they're sensitive. A version attribute is the only way to change one.
+func checkWriteOnly(t *testing.T, s schema.Schema) {
+	for _, name := range sortedKeys(s.Attributes) {
+		attr := s.Attributes[name]
+		switch {
+		case strings.HasSuffix(name, "_wo"):
+			if !attr.IsWriteOnly() || !attr.IsSensitive() {
+				t.Errorf("%s: write-only = %v and sensitive = %v, want both", name, attr.IsWriteOnly(), attr.IsSensitive())
+			}
+			if v, ok := s.Attributes[name+"_version"]; !ok || attributeType(v) != "int64" || !v.IsOptional() {
+				t.Errorf("%s: no optional int64 %s_version", name, name)
+			}
+		case strings.HasSuffix(name, "_wo_version"):
+			if _, ok := s.Attributes[strings.TrimSuffix(name, "_version")]; !ok {
+				t.Errorf("%s: no %s", name, strings.TrimSuffix(name, "_version"))
+			}
+		case attr.IsWriteOnly():
+			t.Errorf("%s: write-only, but its name doesn't end with _wo", name)
 		}
 	}
 }
