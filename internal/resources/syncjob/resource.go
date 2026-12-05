@@ -3,6 +3,7 @@ package syncjob
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
@@ -124,6 +125,10 @@ var object = crud.Object[model, pbs.SyncJob]{
 	},
 }
 
+// groupFilterPattern is the form of a group filter that PBS keeps as written. PBS also takes
+// an "include:" prefix, but drops it.
+var groupFilterPattern = regexp.MustCompile(`^(?:exclude:)?(?:type|group|regex):`)
+
 // resyncCorrupt converts resync_corrupt for the API. The API can't clear it, so a pull job
 // sends false; a push job doesn't support it, so it only sends true, which PBS rejects.
 func resyncCorrupt(m model) *bool {
@@ -192,7 +197,11 @@ func (r *syncJob) Schema(_ context.Context, _ resource.SchemaRequest, resp *reso
 					"`regex:^ct/1..$`, or one of them prefixed with `exclude:`. Defaults to all groups.",
 				ElementType: types.StringType,
 				Optional:    true,
-				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+				Validators: []validator.List{
+					listvalidator.SizeAtLeast(1),
+					listvalidator.ValueStringsAre(stringvalidator.RegexMatches(groupFilterPattern,
+						"must start with type:, group: or regex:, optionally after exclude: (PBS drops include:)")),
+				},
 			},
 			"transfer_last": schema.Int64Attribute{
 				MarkdownDescription: "Only sync the last this many snapshots of each group. Defaults to all of them.",

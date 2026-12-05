@@ -162,6 +162,7 @@ job updates in one apply would fail.
   PBS keeps an empty namespace on create but drops or ignores it on update.
 - A list, such as a sync job's `group_filter`, can't be empty. Leaving it unset means none,
   which is how PBS keeps it.
+- A sync job's group filter can't start with `include:`, which PBS accepts but drops.
 - A comment can't be empty or start or end with whitespace. PBS keeps a comment as written
   on create, but on update it trims the comment and drops it if that leaves it empty.
 - `pbs_user` doesn't set passwords. Users that only use API tokens don't need one, and a

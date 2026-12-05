@@ -203,6 +203,12 @@ func TestAccSyncJobInvalid(t *testing.T) {
 				ExpectError: regexp.MustCompile(`group_filter.*list must contain at least 1 elements`),
 			},
 			{
+				// PBS would drop the prefix.
+				Config:      jobConfig("acc-invalid", `group_filter = ["include:type:vm"]`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`group_filter.*must start with type:, group: or regex:`),
+			},
+			{
 				Config:      jobConfig("acc-invalid", `rate_in = "10 MIB"`),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`"10 MIB" isn't a byte size`),

@@ -135,6 +135,7 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - namespace 属性（`ns`）不能是空字符串，不设置就表示根 namespace：PBS 创建时会保存空的
   namespace，更新时却会丢掉或忽略它。
 - 列表（例如 sync job 的 `group_filter`）不能为空。不设置就表示没有，PBS 也是这样保存的。
+- sync job 的 group filter 不能以 `include:` 开头：PBS 接受它，但保存时会去掉。
 - 注释（comment）不能是空字符串，也不能以空白字符开头或结尾。PBS 创建时按原样保存注释，
   更新时却会去掉首尾空白，变成空字符串就删掉。
 - `pbs_user` 不设置密码。只用 API token 的用户不需要密码，人的密码由本人设置。
