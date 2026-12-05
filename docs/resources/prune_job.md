@@ -34,7 +34,7 @@ resource "pbs_prune_job" "main" {
 
 ### Required
 
-- `id` (String) The job's ID. Changing it replaces the job.
+- `id` (String) The job's ID. Changing it replaces the resource.
 - `schedule` (String) When the job runs, as a calendar event such as `daily` or `sat 05:00`.
 - `store` (String) The datastore whose backups the job prunes.
 

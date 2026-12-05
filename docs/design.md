@@ -158,6 +158,8 @@ job updates in one apply would fail.
   The provider doesn't check either: references between resources give Terraform the order.
 - A namespace attribute (`ns`) can't be empty. Leaving it unset means the root namespace:
   PBS keeps an empty namespace on create but drops or ignores it on update.
+- A comment can't be empty or start or end with whitespace. PBS keeps a comment as written
+  on create, but on update it trims the comment and drops it if that leaves it empty.
 - `pbs_user` doesn't set passwords. Users that only use API tokens don't need one, and a
   person sets their own.
 - Token secrets are in the state.

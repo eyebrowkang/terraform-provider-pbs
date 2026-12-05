@@ -21,3 +21,22 @@ type PruneJob struct {
 func (c *Client) PruneJobs() Section[PruneJob] {
 	return newSection[PruneJob](c, "/config/prune", "id")
 }
+
+// VerifyJob is a verify job, /config/verify/{id}.
+type VerifyJob struct {
+	ID             string  `json:"id"`
+	Store          string  `json:"store"`
+	Schedule       *string `json:"schedule,omitempty"`
+	Comment        *string `json:"comment,omitempty"`
+	IgnoreVerified *bool   `json:"ignore-verified,omitempty"`
+	OutdatedAfter  *int64  `json:"outdated-after,omitempty"`
+	NS             *string `json:"ns,omitempty"`
+	MaxDepth       *int64  `json:"max-depth,omitempty"`
+	ReadThreads    *int64  `json:"read-threads,omitempty"`
+	VerifyThreads  *int64  `json:"verify-threads,omitempty"`
+}
+
+// VerifyJobs are the verify jobs.
+func (c *Client) VerifyJobs() Section[VerifyJob] {
+	return newSection[VerifyJob](c, "/config/verify", "id")
+}

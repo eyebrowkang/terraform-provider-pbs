@@ -37,6 +37,10 @@ var specs = map[string]spec{
 		create: "POST /config/prune",
 		update: "PUT /config/prune/{id}",
 	},
+	"pbs_verify_job": {
+		create: "POST /config/verify",
+		update: "PUT /config/verify/{id}",
+	},
 }
 
 func TestEveryResourceHasASpec(t *testing.T) {

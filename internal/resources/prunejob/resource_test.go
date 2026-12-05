@@ -2,17 +2,14 @@ package prunejob_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/acctest"
@@ -20,6 +17,11 @@ import (
 )
 
 const address = "pbs_prune_job.test"
+
+var (
+	ptr     = acctest.Ptr[int64]
+	section = (*pbs.Client).PruneJobs
+)
 
 func config(id, attributes string) string {
 	return fmt.Sprintf(`
@@ -32,58 +34,15 @@ resource "pbs_prune_job" "test" {
 `, id, attributes)
 }
 
-const allAttributes = `
-  comment      = "every day"
-  disable      = true
-  ns           = "a/b"
-  max_depth    = 2
-  keep_last    = 1
-  keep_hourly  = 2
-  keep_daily   = 3
-  keep_weekly  = 4
-  keep_monthly = 5
-  keep_yearly  = 6
-`
-
-func ptr[T any](v T) *T { return &v }
-
-// onPBS checks the job as PBS has it.
-func onPBS(t *testing.T, id string, check func(pbs.PruneJob) error) resource.TestCheckFunc {
-	return func(*terraform.State) error {
-		job, err := acctest.Client(t).PruneJobs().Get(context.Background(), id)
-		if err != nil {
-			return err
-		}
-		return check(job)
-	}
-}
-
-func checkDestroyed(t *testing.T) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		for _, rs := range s.RootModule().Resources {
-			if rs.Type != "pbs_prune_job" {
-				continue
-			}
-			_, err := acctest.Client(t).PruneJobs().Get(context.Background(), rs.Primary.ID)
-			if err == nil {
-				return fmt.Errorf("prune job %s still exists", rs.Primary.ID)
-			}
-			if !errors.Is(err, pbs.ErrNotFound) {
-				return err
-			}
-		}
-		return nil
-	}
-}
-
 func TestAccPruneJob(t *testing.T) {
 	const id = "acc-prune"
 	minimal := config(id, "")
+	onlyRequired := pbs.PruneJob{ID: id, Store: "main", Schedule: "daily"}
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProviderFactories,
-		CheckDestroy:             checkDestroyed(t),
+		CheckDestroy:             acctest.Destroyed(t, "pbs_prune_job", section),
 		Steps: []resource.TestStep{
 			{
 				Config: minimal,
@@ -94,35 +53,38 @@ func TestAccPruneJob(t *testing.T) {
 				},
 			},
 			{
-				Config: config(id, allAttributes),
-				Check: onPBS(t, id, func(j pbs.PruneJob) error {
-					want := pbs.PruneJob{
-						ID: id, Store: "main", Schedule: "daily", Comment: ptr("every day"), Disable: ptr(true),
-						NS: ptr("a/b"), MaxDepth: ptr(int64(2)), KeepLast: ptr(int64(1)), KeepHourly: ptr(int64(2)),
-						KeepDaily: ptr(int64(3)), KeepWeekly: ptr(int64(4)), KeepMonthly: ptr(int64(5)),
-						KeepYearly: ptr(int64(6)),
-					}
-					return diff(want, j)
+				Config: config(id, `
+  comment      = "every day"
+  disable      = true
+  ns           = "a/b"
+  max_depth    = 2
+  keep_last    = 1
+  keep_hourly  = 2
+  keep_daily   = 3
+  keep_weekly  = 4
+  keep_monthly = 5
+  keep_yearly  = 6
+`),
+				Check: acctest.Equals(t, section, id, pbs.PruneJob{
+					ID: id, Store: "main", Schedule: "daily", Comment: acctest.Ptr("every day"),
+					Disable: acctest.Ptr(true), NS: acctest.Ptr("a/b"), MaxDepth: ptr(2), KeepLast: ptr(1),
+					KeepHourly: ptr(2), KeepDaily: ptr(3), KeepWeekly: ptr(4), KeepMonthly: ptr(5), KeepYearly: ptr(6),
 				}),
 			},
 			{
 				// Removing the attributes clears them on PBS.
 				Config: minimal,
-				Check: onPBS(t, id, func(j pbs.PruneJob) error {
-					return diff(pbs.PruneJob{ID: id, Store: "main", Schedule: "daily"}, j)
-				}),
+				Check:  acctest.Equals(t, section, id, onlyRequired),
 			},
 			{
-				// An empty comment and a depth of 0 are values, not unset. false is the default.
+				// A depth of 0 is a value, not unset. false is the default.
 				Config: config(id, `
-  comment   = ""
   max_depth = 0
   disable   = false
 `),
-				ConfigStateChecks: []statecheck.StateCheck{
-					statecheck.ExpectKnownValue(address, tfjsonpath.New("comment"), knownvalue.StringExact("")),
-					statecheck.ExpectKnownValue(address, tfjsonpath.New("max_depth"), knownvalue.Int64Exact(0)),
-				},
+				Check: acctest.Equals(t, section, id, pbs.PruneJob{
+					ID: id, Store: "main", Schedule: "daily", MaxDepth: ptr(0),
+				}),
 			},
 			{
 				ResourceName:                         address,
@@ -134,8 +96,8 @@ func TestAccPruneJob(t *testing.T) {
 			{
 				// A change made outside Terraform is undone.
 				PreConfig: func() {
-					job := pbs.PruneJob{ID: id, Store: "main", Schedule: "weekly", Comment: ptr("changed")}
-					if err := acctest.Client(t).PruneJobs().Update(context.Background(), id, job); err != nil {
+					job := pbs.PruneJob{ID: id, Store: "main", Schedule: "weekly", Comment: acctest.Ptr("changed")}
+					if err := section(acctest.Client(t)).Update(context.Background(), id, job); err != nil {
 						t.Fatal(err)
 					}
 				},
@@ -143,14 +105,12 @@ func TestAccPruneJob(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
 				},
-				Check: onPBS(t, id, func(j pbs.PruneJob) error {
-					return diff(pbs.PruneJob{ID: id, Store: "main", Schedule: "daily"}, j)
-				}),
+				Check: acctest.Equals(t, section, id, onlyRequired),
 			},
 			{
 				// A job deleted outside Terraform is created again.
 				PreConfig: func() {
-					if err := acctest.Client(t).PruneJobs().Delete(context.Background(), id); err != nil {
+					if err := section(acctest.Client(t)).Delete(context.Background(), id); err != nil {
 						t.Fatal(err)
 					}
 				},
@@ -188,8 +148,20 @@ func TestAccPruneJobInvalid(t *testing.T) {
 				ExpectError: regexp.MustCompile(`ns.*string length must be at least 1`),
 			},
 			{
+				// PBS would trim it on update.
+				Config:      config("acc-invalid", `comment = " every day"`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`comment.*must not be empty or start or end with whitespace`),
+			},
+			{
 				// Checked by PBS, whose message is kept.
-				Config:      `resource "pbs_prune_job" "test" {` + "\n" + `id = "acc-invalid"` + "\n" + `store = "main"` + "\n" + `schedule = "bogus"` + "\n}",
+				Config: `
+resource "pbs_prune_job" "test" {
+  id       = "acc-invalid"
+  store    = "main"
+  schedule = "bogus"
+}
+`,
 				ExpectError: regexp.MustCompile(`unable to parse calendar event at 'bogus'`),
 			},
 		},
@@ -200,7 +172,7 @@ func TestAccPruneJobExample(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProviderFactories,
-		CheckDestroy:             checkDestroyed(t),
+		CheckDestroy:             acctest.Destroyed(t, "pbs_prune_job", section),
 		Steps: []resource.TestStep{
 			{
 				Config: acctest.Example(t, "resources/pbs_prune_job/resource.tf"),
@@ -214,12 +186,4 @@ func TestAccPruneJobExample(t *testing.T) {
 			},
 		},
 	})
-}
-
-// diff compares the job on PBS with the expected one.
-func diff(want, got pbs.PruneJob) error {
-	if d := cmp.Diff(want, got); d != "" {
-		return fmt.Errorf("prune job on PBS (-want +got):\n%s", d)
-	}
-	return nil
 }
