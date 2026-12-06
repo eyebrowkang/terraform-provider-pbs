@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // ErrNotFound means that the object doesn't exist on the server.
@@ -29,6 +30,8 @@ type Section[T any] struct {
 	c     *Client
 	path  string
 	idKey string
+	// writes, if set, is held during each write: see Client.datastoreWrites.
+	writes *sync.Mutex
 }
 
 func newSection[T any](c *Client, path, idKey string) Section[T] {
@@ -47,6 +50,7 @@ func (s Section[T]) Get(ctx context.Context, id string) (T, error) {
 
 // Create creates the object.
 func (s Section[T]) Create(ctx context.Context, v T) error {
+	defer s.lock()()
 	return s.c.do(ctx, http.MethodPost, s.path, nil, v, nil)
 }
 
@@ -57,12 +61,15 @@ func (s Section[T]) Update(ctx context.Context, id string, v T) error {
 	if err != nil {
 		return err
 	}
+	defer s.lock()()
 	return s.c.do(ctx, http.MethodPut, s.path+path(id), nil, body, nil)
 }
 
 // Delete deletes the object. An object that doesn't exist is no error.
 func (s Section[T]) Delete(ctx context.Context, id string) error {
+	unlock := s.lock()
 	err := s.c.do(ctx, http.MethodDelete, s.path+path(id), nil, nil, nil)
+	unlock()
 	if err != nil {
 		if err := s.notFound(ctx, id, err); errors.Is(err, ErrNotFound) {
 			return nil
@@ -70,6 +77,15 @@ func (s Section[T]) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	return nil
+}
+
+// lock holds the section's write lock, if it has one, and returns the function that releases it.
+func (s Section[T]) lock() (unlock func()) {
+	if s.writes == nil {
+		return func() {}
+	}
+	s.writes.Lock()
+	return s.writes.Unlock
 }
 
 // notFound turns err into ErrNotFound if the object doesn't exist. PBS mostly answers with

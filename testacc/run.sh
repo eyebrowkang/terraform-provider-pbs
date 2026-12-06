@@ -51,6 +51,8 @@ docker exec "$container" proxmox-backup-manager acl update / Admin --auth-id roo
 fingerprint=$(docker exec "$container" proxmox-backup-manager cert info |
     sed -n 's/^Fingerprint (sha256): //p')
 
+# The packages share the server, so they run one at a time (-p 1): PBS holds the
+# datastores' lock while it creates a datastore, and other writes wait only 10 seconds.
 [ $# -gt 0 ] || set -- ./...
 PBS_ENDPOINT=$endpoint PBS_API_TOKEN=$token PBS_FINGERPRINT=$fingerprint TF_ACC=1 \
-    go test -count=1 "$@"
+    go test -count=1 -p 1 "$@"

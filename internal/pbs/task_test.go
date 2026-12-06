@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 const testUPID = "UPID:pbs:00000001:00000002:00000003:00000004:create-datastore:test:root@pam!t:"
@@ -158,5 +160,51 @@ func TestDeleteMissingDatastoreSucceeds(t *testing.T) {
 	})
 	if err := c.DeleteDatastore(context.Background(), "main"); err != nil {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// PBS holds the datastores' lock while a task creates a datastore: no other datastore write
+// may reach it meanwhile.
+func TestDatastoreWritesOneAtATime(t *testing.T) {
+	var mu sync.Mutex
+	polls, creating, overlap := 0, false, false
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.URL.Path == "/api2/json/config/datastore" && r.Method == http.MethodPost:
+			overlap = overlap || creating
+			creating = true
+			_, _ = io.WriteString(w, `{"data":"`+testUPID+`"}`)
+		case r.URL.Path == "/api2/json/config/datastore/other" && r.Method == http.MethodPut:
+			overlap = overlap || creating
+			_, _ = io.WriteString(w, `{"data":null}`)
+		case strings.HasSuffix(r.URL.Path, "/status"):
+			// The task runs for one poll.
+			status := "running"
+			if polls++; polls > 1 {
+				status, creating = "stopped", false
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"status": status, "exitstatus": "OK"}})
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+	})
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := c.CreateDatastore(context.Background(), Datastore{Name: "new", Path: "/new"}, false); err != nil {
+			t.Error(err)
+		}
+	})
+	time.Sleep(10 * time.Millisecond)
+	wg.Go(func() {
+		if err := c.Datastores().Update(context.Background(), "other", Datastore{Name: "other"}); err != nil {
+			t.Error(err)
+		}
+	})
+	wg.Wait()
+	if overlap {
+		t.Error("a datastore write reached PBS while a task was creating a datastore")
 	}
 }
