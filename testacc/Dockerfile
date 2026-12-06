@@ -6,6 +6,11 @@ ARG PBS_VERSION=4.2.15-1
 # SHA-256 of proxmox-archive-keyring-trixie.gpg, as published by Proxmox.
 ARG KEYRING_SHA256=136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
 
+# The slim image leaves out /usr/share/doc. Keep PBS's API schema, which the conformance
+# test compares with internal/conformance/testdata/apidoc.js.
+RUN echo 'path-include /usr/share/doc/proxmox-backup/html/api-viewer/apidoc.js' \
+    > /etc/dpkg/dpkg.cfg.d/pbs-apidoc
+
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends ca-certificates curl; \

@@ -111,6 +111,16 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("%s %s returned HTTP %d: %s", e.Method, e.Path, e.StatusCode, e.Message)
 }
 
+// path joins segments into an API path, escaping each one.
+func path(segments ...string) string {
+	var b strings.Builder
+	for _, s := range segments {
+		b.WriteByte('/')
+		b.WriteString(url.PathEscape(s))
+	}
+	return b.String()
+}
+
 // do sends a request. A non-nil body is sent as JSON. A non-nil out receives the response's
 // data.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body, out any) error {

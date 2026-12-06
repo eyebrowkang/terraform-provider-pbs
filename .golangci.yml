@@ -16,6 +16,12 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+  exclusions:
+    rules:
+      # Test code: test servers echo request data, and helpers read the examples.
+      - path: (_test\.go|internal/acctest/)
+        linters:
+          - gosec
 
 formatters:
   enable:

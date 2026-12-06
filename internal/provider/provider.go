@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/pbs"
+	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/prunejob"
 )
 
 // supportedMajor is the major version of PBS that the provider supports.
@@ -143,7 +144,9 @@ func setting(resp *provider.ConfigureResponse, v types.String, attribute, env st
 }
 
 func (p *pbsProvider) Resources(context.Context) []func() resource.Resource {
-	return nil
+	return []func() resource.Resource{
+		prunejob.New,
+	}
 }
 
 func (p *pbsProvider) DataSources(context.Context) []func() datasource.DataSource {

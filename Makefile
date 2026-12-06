@@ -1,6 +1,6 @@
 TFPLUGINDOCS := go tool -modfile=tools/go.mod tfplugindocs
 
-.PHONY: build test testacc lint docs
+.PHONY: build test testacc lint docs apidoc
 
 build:
 	go build ./...
@@ -22,3 +22,10 @@ docs:
 	terraform fmt -recursive examples/
 	$(TFPLUGINDOCS) generate --provider-name pbs
 	$(TFPLUGINDOCS) validate --provider-name pbs
+
+# Copies PBS's API schema from the test image, after changing PBS_VERSION in
+# testacc/Dockerfile.
+apidoc:
+	docker build -q -t terraform-provider-pbs-testacc testacc >/dev/null
+	docker run --rm --entrypoint cat terraform-provider-pbs-testacc \
+		/usr/share/doc/proxmox-backup/html/api-viewer/apidoc.js > internal/conformance/testdata/apidoc.js

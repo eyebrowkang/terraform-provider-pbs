@@ -71,9 +71,10 @@ There are no data sources yet.
   configuration clears it on PBS with the API's `delete` parameter. The old value isn't
   kept.
 - PBS returns only the properties that are set (checked for each object), so attributes are
-  `Optional`. Where PBS always returns a value, as for an ACL entry's `propagate`, the
-  attribute's default is PBS's default. `Computed` is only for values that PBS generates,
-  such as a token's secret.
+  `Optional`. `Computed` is only for values that PBS generates, such as a token's secret.
+- A boolean has PBS's default as its default and is never null. PBS doesn't keep a boolean
+  set to its default (it drops `disable = false`), so the provider writes the default by
+  clearing the property and reads a property that isn't set as the default.
 - An update sends every attribute the resource manages: the values that are set, and
   `delete` for the ones that aren't. After the update the object is what the plan showed.
 - PBS properties that the provider doesn't model are never sent and stay as they are.
@@ -155,6 +156,8 @@ job updates in one apply would fail.
   was already deleted doesn't fail.
 - PBS accepts jobs and ACL entries that refer to a datastore or remote that doesn't exist.
   The provider doesn't check either: references between resources give Terraform the order.
+- A namespace attribute (`ns`) can't be empty. Leaving it unset means the root namespace:
+  PBS keeps an empty namespace on create but drops or ignores it on update.
 - `pbs_user` doesn't set passwords. Users that only use API tokens don't need one, and a
   person sets their own.
 - Token secrets are in the state.
