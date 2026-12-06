@@ -106,7 +106,11 @@ job updates in one apply would fail.
 - Destroying a `pbs_namespace` never sets `delete-groups`. PBS refuses to remove a namespace
   that holds backups, and the provider reports PBS's error. It also refuses to remove a
   namespace that has child namespaces: PBS would remove the empty ones with it, and they
-  may be other resources.
+  may be other resources. PBS lists only the namespaces that the token may see, so the
+  provider also refuses unless the token has `Datastore.Audit`, `Datastore.Modify` or
+  `Datastore.Backup` on the namespace, propagated, and no ACL entry below the namespace is for
+  the token or its user: such an entry could take those privileges away again. Reading the
+  ACL entries needs `Sys.Audit` on `/access/acl`, so destroying a namespace needs it too.
 - Deleting backup data is the administrator's step, in the web interface or with
   `proxmox-backup-manager`.
 
@@ -208,7 +212,8 @@ All tests run with Go and Docker, locally and in CI.
 - Acceptance tests run against a real PBS in a Debian 13 container (`testacc/`), with
   `proxmox-backup-server` pinned to an exact version from Proxmox's repository and the
   repository key checked by its SHA-256. The container runs PBS's two daemons directly,
-  without systemd, so it needs no privileges. `testacc/run.sh` starts a new one for each run.
+  without systemd, so it needs no privileges. `testacc/run.sh` starts a new one for each run
+  and makes a backup in it with `proxmox-backup-client`, of the same version.
   For each resource the tests cover create, update, clearing attributes, import and destroy,
   and the guarantees above: data kept after destroying a datastore, a namespace with backups
   that can't be destroyed. They also check the PBS behaviors this document relies on, such as

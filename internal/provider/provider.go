@@ -16,6 +16,7 @@ import (
 
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/pbs"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/datastore"
+	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/namespace"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/prunejob"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/remote"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/syncjob"
@@ -151,6 +152,7 @@ func setting(resp *provider.ConfigureResponse, v types.String, attribute, env st
 func (p *pbsProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		datastore.New,
+		namespace.New,
 		prunejob.New,
 		verifyjob.New,
 		remote.New,

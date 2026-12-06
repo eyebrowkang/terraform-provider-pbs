@@ -3,8 +3,9 @@
 #
 #   testacc/run.sh [go test arguments]     e.g. testacc/run.sh -run TestAccPruneJob ./internal/...
 #
-# Without arguments it runs all tests. To run them against another PBS instead, set
-# PBS_ENDPOINT, PBS_API_TOKEN and PBS_FINGERPRINT and run TF_ACC=1 go test yourself.
+# Without arguments it runs all tests. The server has a datastore "fixture" with a backup in
+# the namespace "backups". To run the tests against another PBS instead, give it the same,
+# set PBS_ENDPOINT, PBS_API_TOKEN and PBS_FINGERPRINT and run TF_ACC=1 go test yourself.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -50,6 +51,17 @@ token=$(docker exec "$container" proxmox-backup-manager user generate-token root
 docker exec "$container" proxmox-backup-manager acl update / Admin --auth-id root@pam!testacc
 fingerprint=$(docker exec "$container" proxmox-backup-manager cert info |
     sed -n 's/^Fingerprint (sha256): //p')
+
+# The datastore "fixture" with a backup in the namespace "backups", for the tests that check
+# that backups stay.
+docker exec "$container" proxmox-backup-manager datastore create fixture /datastore/fixture >/dev/null
+if ! out=$(docker exec -e PBS_REPOSITORY='root@pam!testacc@localhost:fixture' -e PBS_PASSWORD="${token#*:}" \
+    -e PBS_FINGERPRINT="$fingerprint" "$container" sh -ec '
+        proxmox-backup-client namespace create backups
+        proxmox-backup-client backup default.pxar:/etc/default --ns backups' 2>&1); then
+    echo "$out" >&2
+    exit 1
+fi
 
 # The packages share the server, so they run one at a time (-p 1): PBS holds the
 # datastores' lock while it creates a datastore, and other writes wait only 10 seconds.

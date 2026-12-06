@@ -27,6 +27,7 @@ import (
 type spec struct {
 	// create and update are the endpoints, such as "POST /config/prune" and
 	// "PUT /config/prune/{id}". The update path's parameters are the object's identity.
+	// Objects that PBS can't update have no update endpoint.
 	create, update string
 	// providerOnly are the attributes that aren't API properties, with the reason.
 	providerOnly map[string]string
@@ -71,6 +72,16 @@ var specs = map[string]spec{
 		},
 		createOnly: map[string]string{
 			"reuse-datastore": "creates the datastore in a directory that holds one already",
+		},
+	},
+	"pbs_namespace": {
+		create: "POST /admin/datastore/{store}/namespace",
+		providerOnly: map[string]string{
+			"ns": "the namespace's path, by which PBS names it everywhere but on create",
+		},
+		unmodeled: map[string]string{
+			"name":   "set through ns: its last part",
+			"parent": "set through ns: all but its last part",
 		},
 	},
 	"pbs_prune_job": {
@@ -143,7 +154,10 @@ func TestResourcesMatchAPI(t *testing.T) {
 
 func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 	create := api.endpoint(t, sp.create)
-	update := api.endpoint(t, sp.update)
+	update := map[string]property{}
+	if sp.update != "" {
+		update = api.endpoint(t, sp.update)
+	}
 	var deletable []string
 	if d, ok := update["delete"]; ok && d.Items != nil {
 		deletable = d.Items.Enum
