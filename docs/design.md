@@ -184,11 +184,14 @@ All tests run with Go and Docker, locally and in CI.
   kept in `testdata/`). Each attribute must match a property: name, type, enumeration,
   default, and whether it can be deleted. The properties that aren't modeled are listed
   with the reason. Supporting a new PBS version starts with updating this file.
-- Acceptance tests run against a real PBS in a Debian 13 container with systemd, with
+- Acceptance tests run against a real PBS in a Debian 13 container (`testacc/`), with
   `proxmox-backup-server` pinned to an exact version from Proxmox's repository and the
-  repository key checked by its SHA-256. For each resource they test create, update, clearing
-  attributes, import and destroy, and the guarantees above: data kept after destroying a
-  datastore, a namespace with backups that can't be destroyed.
+  repository key checked by its SHA-256. The container runs PBS's two daemons directly,
+  without systemd, so it needs no privileges. `testacc/run.sh` starts a new one for each run.
+  For each resource the tests cover create, update, clearing attributes, import and destroy,
+  and the guarantees above: data kept after destroying a datastore, a namespace with backups
+  that can't be destroyed. They also check the PBS behaviors this document relies on, such as
+  HTTP 400 for a missing object.
 - The examples in the documentation run in the tests.
 
 ## Documentation
