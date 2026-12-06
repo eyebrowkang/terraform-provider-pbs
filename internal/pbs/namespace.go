@@ -56,7 +56,14 @@ func (c *Client) CreateNamespace(ctx context.Context, store, ns string) error {
 // DeleteNamespace deletes the namespace if it holds no backups; PBS refuses otherwise. It
 // never deletes backups, and refuses to delete a namespace with child namespaces: PBS would
 // delete the empty ones with it. A namespace that doesn't exist is no error.
+//
+// PBS lists only the namespaces that the client may see, but deletes the empty ones below a
+// namespace whether the client may see them or not. So the client must see all of them: it
+// needs a privilege that lets it list namespaces on the namespace, propagated.
 func (c *Client) DeleteNamespace(ctx context.Context, store, ns string) error {
+	if err := c.seesBelow(ctx, store, ns); err != nil {
+		return err
+	}
 	list, err := c.Namespaces(ctx, store)
 	if err != nil {
 		if _, dsErr := c.Datastores().Get(ctx, store); errors.Is(dsErr, ErrNotFound) {
@@ -78,4 +85,26 @@ func (c *Client) DeleteNamespace(ctx context.Context, store, ns string) error {
 			ns, store, strings.Join(children, ", "))
 	}
 	return c.do(ctx, http.MethodDelete, "/admin/datastore"+path(store, "namespace"), url.Values{"ns": {ns}}, nil, nil)
+}
+
+// seesBelow returns an error unless the client has a privilege that lets it list namespaces,
+// Datastore.Audit, .Modify or .Backup, on the namespace, propagated to the ones below it.
+func (c *Client) seesBelow(ctx context.Context, store, ns string) error {
+	// An ACL path has at most 128 characters, so a longer one has the privileges that its
+	// longest ancestor within them propagates.
+	aclPath := "/datastore/" + store + "/" + ns
+	for len(aclPath) > 128 {
+		aclPath = aclPath[:strings.LastIndex(aclPath, "/")]
+	}
+	var perms map[string]map[string]bool
+	if err := c.do(ctx, http.MethodGet, "/access/permissions", url.Values{"path": {aclPath}}, nil, &perms); err != nil {
+		return err
+	}
+	privs := perms[aclPath]
+	if privs["Datastore.Audit"] || privs["Datastore.Modify"] || privs["Datastore.Backup"] {
+		return nil
+	}
+	return fmt.Errorf("namespace %s of datastore %s: the API token may not see every namespace below it, "+
+		"which PBS would delete with it. It needs Datastore.Audit, Datastore.Modify or Datastore.Backup on %s, "+
+		"propagated", ns, store, aclPath)
 }

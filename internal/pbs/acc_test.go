@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -62,5 +63,59 @@ func TestAccMissingObjectStatus(t *testing.T) {
 		if pbsErr.StatusCode != tc.status || pbsErr.Message != tc.message {
 			t.Errorf("%s %s: error = %+v", tc.method, tc.path, pbsErr)
 		}
+	}
+}
+
+// PBS lists only the namespaces that the client may see, but deletes the empty ones below a
+// namespace whether the client may see them or not. DeleteNamespace refuses unless the client
+// sees all of them.
+func TestAccDeleteNamespaceUnseenChild(t *testing.T) {
+	ctx := context.Background()
+	c := accClient(t)
+	for _, ns := range []string{"hide", "hide/child"} {
+		if err := c.CreateNamespace(ctx, "fixture", ns); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A token that may delete the namespace hide (Datastore.Modify on its parent) and see it,
+	// but nothing below it: its user and itself have roles that don't propagate.
+	if err := c.Users().Create(ctx, User{UserID: "acc-hide@pbs"}); err != nil {
+		t.Fatal(err)
+	}
+	var token struct {
+		Value string `json:"value"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/access/users/acc-hide@pbs/token/t", nil, map[string]any{}, &token); err != nil {
+		t.Fatal(err)
+	}
+	for _, authID := range []string{"acc-hide@pbs", "acc-hide@pbs!t"} {
+		for path, role := range map[string]string{"/datastore/fixture": "DatastoreAdmin", "/datastore/fixture/hide": "Audit"} {
+			acl := map[string]any{"path": path, "role": role, "auth-id": authID, "propagate": false}
+			if err := c.do(ctx, http.MethodPut, "/access/acl", nil, acl, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	restricted, err := New(Config{
+		Endpoint:    os.Getenv("PBS_ENDPOINT"),
+		APIToken:    "acc-hide@pbs!t:" + token.Value,
+		Fingerprint: os.Getenv("PBS_FINGERPRINT"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	seen, err := restricted.Namespaces(ctx, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(seen, "hide") || slices.Contains(seen, "hide/child") {
+		t.Errorf("the restricted token sees %q, want hide without hide/child", seen)
+	}
+	if err := restricted.DeleteNamespace(ctx, "fixture", "hide"); err == nil || !strings.Contains(err.Error(), "may not see every namespace below it") {
+		t.Errorf("err = %v", err)
+	}
+	if err := c.GetNamespace(ctx, "fixture", "hide/child"); err != nil {
+		t.Errorf("hide/child: %v", err)
 	}
 }

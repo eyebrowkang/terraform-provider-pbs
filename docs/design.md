@@ -106,7 +106,11 @@ job updates in one apply would fail.
 - Destroying a `pbs_namespace` never sets `delete-groups`. PBS refuses to remove a namespace
   that holds backups, and the provider reports PBS's error. It also refuses to remove a
   namespace that has child namespaces: PBS would remove the empty ones with it, and they
-  may be other resources.
+  may be other resources. PBS lists only the namespaces that the token may see, so the
+  provider also refuses unless the token has `Datastore.Audit`, `Datastore.Modify` or
+  `Datastore.Backup` on the namespace, propagated. An ACL entry below the namespace that takes
+  them from the provider's token would still hide a child from it; finding such entries needs
+  `Sys.Audit` on `/access/acl`, which the provider doesn't require.
 - Deleting backup data is the administrator's step, in the web interface or with
   `proxmox-backup-manager`.
 

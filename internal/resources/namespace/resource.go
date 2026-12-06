@@ -49,7 +49,10 @@ func (r *namespace) Schema(_ context.Context, _ resource.SchemaRequest, resp *re
 			"Destroying it never deletes backups: PBS refuses to delete a namespace that holds backups, and " +
 			"the provider refuses to delete one with child namespaces, which PBS would delete with it.\n\n" +
 			"Managing it needs `Datastore.Modify` on the parent namespace, `/datastore/{store}` or " +
-			"`/datastore/{store}/{parent}`. The role `DatastoreAdmin` has it.",
+			"`/datastore/{store}/{parent}`. Destroying it also needs `Datastore.Audit`, `Datastore.Modify` or " +
+			"`Datastore.Backup` on the namespace, propagated: PBS lists only the namespaces that the API token " +
+			"may see, but deletes the empty ones below a namespace whether it may see them or not. The role " +
+			"`DatastoreAdmin` on the datastore, propagated, has all of them.",
 		Attributes: map[string]schema.Attribute{
 			"store": schema.StringAttribute{
 				MarkdownDescription: "The datastore.",
