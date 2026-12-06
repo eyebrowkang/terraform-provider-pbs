@@ -102,11 +102,34 @@ func (r *datastore) Schema(_ context.Context, _ resource.SchemaRequest, resp *re
 					"`sat 05:00`. Without it, garbage collection only runs when started.",
 				Optional: true,
 			},
-			"verify_new": attr.Bool("Whether PBS verifies each backup right after it finishes.", false),
-			"reuse_datastore": attr.Bool("Whether to create the datastore in a directory that holds a "+
-				"datastore already, such as one whose configuration was destroyed, taking over its data. It "+
-				"only matters when the datastore is created.", false),
+			"verify_new":      attr.Bool("Whether PBS verifies each backup right after it finishes.", false),
+			"reuse_datastore": reuseDatastore(),
 		},
+	}
+}
+
+// reuseDatastore only matters when the datastore is created. Removing it from the
+// configuration afterwards keeps the state's value, so the plan has no change.
+func reuseDatastore() schema.BoolAttribute {
+	a := attr.Bool("Whether to create the datastore in a directory that holds a datastore already, such "+
+		"as one whose configuration was destroyed, taking over its data. It only matters when the datastore "+
+		"is created: removing it afterwards changes nothing.", false)
+	a.PlanModifiers = []planmodifier.Bool{keepWhenUnset{}}
+	return a
+}
+
+// keepWhenUnset plans the state's value when the configuration doesn't set the attribute.
+type keepWhenUnset struct{}
+
+func (keepWhenUnset) Description(context.Context) string {
+	return "Keeps the state's value when the configuration doesn't set it."
+}
+
+func (m keepWhenUnset) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
+
+func (keepWhenUnset) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if req.ConfigValue.IsNull() && !req.StateValue.IsNull() {
+		resp.PlanValue = req.StateValue
 	}
 }
 

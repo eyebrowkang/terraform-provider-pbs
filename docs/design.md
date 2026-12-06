@@ -82,8 +82,9 @@ There are no data sources yet.
   property by writing the default.
 - A parameter of create that only changes how the object is created, such as a datastore's
   `reuse-datastore`, is an attribute with PBS's default. PBS doesn't keep it, so the state
-  keeps the configured value, and changing it later changes nothing on PBS and doesn't
-  replace the object.
+  keeps the configured value. Removing it from the configuration later keeps the state's
+  value, so the plan has no change; changing it changes nothing on PBS and doesn't replace
+  the object.
 - An update sends every attribute the resource manages: the values that are set, and
   `delete` for the ones that aren't. After the update the object is what the plan showed.
 - PBS properties that the provider doesn't model are never sent and stay as they are.
