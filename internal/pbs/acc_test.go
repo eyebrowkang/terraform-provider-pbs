@@ -48,6 +48,8 @@ func TestAccMissingObjectStatus(t *testing.T) {
 		{http.MethodGet, "/config/prune/missing", http.StatusBadRequest, "no such prune 'missing'"},
 		{http.MethodGet, "/config/remote/missing", http.StatusBadRequest, "no such remote 'missing'"},
 		{http.MethodDelete, "/config/remote/missing", http.StatusNotFound, "remote 'missing' does not exist."},
+		{http.MethodGet, "/config/datastore/missing", http.StatusBadRequest, "no such datastore 'missing'"},
+		{http.MethodDelete, "/config/datastore/missing", http.StatusNotFound, "datastore 'missing' does not exist."},
 		{http.MethodGet, "/access/users/missing@pbs", http.StatusBadRequest, "no such user 'missing@pbs'"},
 		{http.MethodDelete, "/access/users/missing@pbs", http.StatusBadRequest, "user 'missing@pbs' does not exist."},
 	} {

@@ -38,10 +38,41 @@ type spec struct {
 	// uncleared are the optional properties that the API can't clear, with what the
 	// provider does instead.
 	uncleared map[string]string
+	// createOnly are the parameters of create that aren't properties of the object, with
+	// the reason: they only change how it's created, so changing them later does nothing.
+	createOnly map[string]string
 }
 
 // specs lists every resource of the provider.
 var specs = map[string]spec{
+	"pbs_datastore": {
+		create: "POST /config/datastore",
+		update: "PUT /config/datastore/{name}",
+		unmodeled: map[string]string{
+			"backend":                 "S3 datastores aren't supported yet",
+			"notification-thresholds": "S3 datastores aren't supported yet",
+			"counter-reset-schedule":  "S3 datastores aren't supported yet",
+			"backing-device":          "removable datastores aren't supported yet",
+			"gc-on-unmount":           "removable datastores aren't supported yet",
+			"overwrite-in-use":        "removable and S3 datastores aren't supported yet",
+			"maintenance-mode":        "maintenance is an operation, set in the web interface",
+			"notify":                  "legacy e-mail notifications; the notification system uses matchers",
+			"notify-user":             "legacy e-mail notifications; the notification system uses matchers",
+			"notification-mode":       "legacy e-mail notifications; the notification system uses matchers",
+			"tuning":                  "a property string that needs its own design, added when needed",
+			"max-snapshot-time-skew":  "added when needed",
+			"prune-schedule":          "replaced by prune jobs: PBS turns it into one on create and rejects it on update",
+			"keep-last":               "see prune-schedule",
+			"keep-hourly":             "see prune-schedule",
+			"keep-daily":              "see prune-schedule",
+			"keep-weekly":             "see prune-schedule",
+			"keep-monthly":            "see prune-schedule",
+			"keep-yearly":             "see prune-schedule",
+		},
+		createOnly: map[string]string{
+			"reuse-datastore": "creates the datastore in a directory that holds one already",
+		},
+	},
 	"pbs_prune_job": {
 		create: "POST /config/prune",
 		update: "PUT /config/prune/{id}",
@@ -137,6 +168,11 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 			t.Errorf("uncleared %s (%s): the API can clear it", apiName, reason)
 		}
 	}
+	for apiName, reason := range sp.createOnly {
+		if hasKey(update, apiName) {
+			t.Errorf("create-only %s (%s): the API can update it", apiName, reason)
+		}
+	}
 	for attrName, reason := range sp.providerOnly {
 		if _, ok := s.Attributes[attrName]; !ok {
 			t.Errorf("provider-only %s (%s) isn't an attribute", attrName, reason)
@@ -156,9 +192,10 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 			continue
 		}
 		checkAttribute(t, attrName, attr, create[apiName], attributeFacts{
-			identity:  slices.Contains(identity, apiName),
-			updatable: hasKey(update, apiName) && !slices.Contains(identity, apiName) && !hasKey(sp.replaces, attrName),
-			deletable: slices.Contains(deletable, apiName) || hasKey(sp.uncleared, apiName),
+			createOnly: hasKey(sp.createOnly, apiName),
+			identity:   slices.Contains(identity, apiName),
+			updatable:  hasKey(update, apiName) && !slices.Contains(identity, apiName) && !hasKey(sp.replaces, attrName),
+			deletable:  slices.Contains(deletable, apiName) || hasKey(sp.uncleared, apiName),
 		})
 	}
 	for _, attrName := range sortedKeys(s.Attributes) {
@@ -220,7 +257,7 @@ func checkWriteOnly(t *testing.T, s schema.Schema) {
 }
 
 type attributeFacts struct {
-	identity, updatable, deletable bool
+	createOnly, identity, updatable, deletable bool
 }
 
 func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property, facts attributeFacts) {
@@ -260,6 +297,9 @@ func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property
 
 	replaces := hasRequiresReplace(attr)
 	switch {
+	case facts.createOnly && replaces:
+		t.Errorf("%s: only matters on create, but changing it replaces the resource", name)
+	case facts.createOnly:
 	case facts.identity && !replaces:
 		t.Errorf("%s: part of the object's path, but changing it doesn't replace the resource", name)
 	case !facts.identity && !facts.updatable && !replaces:
@@ -267,7 +307,7 @@ func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property
 	case facts.updatable && replaces:
 		t.Errorf("%s: the API can update it, but changing it replaces the resource", name)
 	}
-	if !required && !replaces && !facts.deletable {
+	if !required && !replaces && !facts.deletable && !facts.createOnly {
 		t.Errorf("%s: optional, but the API can't clear it", name)
 	}
 
