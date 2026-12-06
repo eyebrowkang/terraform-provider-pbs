@@ -80,6 +80,10 @@ There are no data sources yet.
   written with their default, such as a user's `enable` (`true`) and `expire` (`0`). They work
   like booleans: the attribute has the default and is never null, and the provider clears the
   property by writing the default.
+- A parameter of create that only changes how the object is created, such as a datastore's
+  `reuse-datastore`, is an attribute with PBS's default. PBS doesn't keep it, so the state
+  keeps the configured value, and changing it later changes nothing on PBS and doesn't
+  replace the object.
 - An update sends every attribute the resource manages: the values that are set, and
   `delete` for the ones that aren't. After the update the object is what the plan showed.
 - PBS properties that the provider doesn't model are never sent and stay as they are.
@@ -97,12 +101,16 @@ job updates in one apply would fail.
   `destroy-data`, so chunks and snapshots stay on disk. A new `pbs_datastore` with
   `reuse_datastore = true` takes them back: PBS refuses to create a datastore in a
   non-empty directory otherwise.
-- It sets `keep-job-configs`. Jobs on the datastore are other resources and are removed by
-  their own destroy.
+- It sets `keep-job-configs`, which also keeps the ACL entries on the datastore. Jobs and ACL
+  entries are other resources and are removed by their own destroy.
 - Destroying a `pbs_namespace` never sets `delete-groups`. PBS refuses to remove a namespace
   that holds backups, and the provider reports PBS's error. It also refuses to remove a
   namespace that has child namespaces: PBS would remove the empty ones with it, and they
-  may be other resources.
+  may be other resources. PBS lists only the namespaces that the token may see, so the
+  provider also refuses unless the token has `Datastore.Audit`, `Datastore.Modify` or
+  `Datastore.Backup` on the namespace, propagated, and no ACL entry below the namespace is for
+  the token or its user: such an entry could take those privileges away again. Reading the
+  ACL entries needs `Sys.Audit` on `/access/acl`, so destroying a namespace needs it too.
 - Deleting backup data is the administrator's step, in the web interface or with
   `proxmox-backup-manager`.
 
@@ -136,8 +144,8 @@ job updates in one apply would fail.
 - PBS mostly answers a request for a missing object with HTTP 400 and a message; some
   deletes answer 404. Before removing an object from the state, the provider confirms that
   it's gone by listing the objects. It doesn't match the message text.
-- Creating and deleting a datastore run as PBS tasks. The provider waits for the task, with a
-  timeout. The request itself succeeds even when the task then fails (for example on a
+- Creating and deleting a datastore run as PBS tasks. The provider waits for the task, for up to
+  30 minutes. The request itself succeeds even when the task then fails (for example on a
   non-empty directory), so the task's result decides. A failed task reports its status and
   the last lines of its log.
 
@@ -155,7 +163,10 @@ job updates in one apply would fail.
 - Between plan and apply the provider doesn't check whether the object changed. The update
   writes what the plan showed.
 - Terraform applies resources in parallel. PBS locks its configuration files on each write,
-  and the provider doesn't send `digest`, so parallel writes don't conflict.
+  and the provider doesn't send `digest`, so parallel writes don't conflict. The exception is
+  creating a datastore: PBS holds the datastores' lock until the task ends, which can take
+  minutes on slow disks, and other writes wait only 10 seconds for it. The provider writes
+  one datastore at a time; another client writing datastores meanwhile may still time out.
 - Deleting a user in PBS deletes its tokens and their ACL entries, but not the user's own ACL
   entries. With `pbs_acl` resources that refer to the user, Terraform destroys them first.
 - Deleting an ACL entry that doesn't exist succeeds, so destroying a `pbs_acl` whose token
@@ -202,7 +213,8 @@ All tests run with Go and Docker, locally and in CI.
 - Acceptance tests run against a real PBS in a Debian 13 container (`testacc/`), with
   `proxmox-backup-server` pinned to an exact version from Proxmox's repository and the
   repository key checked by its SHA-256. The container runs PBS's two daemons directly,
-  without systemd, so it needs no privileges. `testacc/run.sh` starts a new one for each run.
+  without systemd, so it needs no privileges. `testacc/run.sh` starts a new one for each run
+  and makes a backup in it with `proxmox-backup-client`, of the same version.
   For each resource the tests cover create, update, clearing attributes, import and destroy,
   and the guarantees above: data kept after destroying a datastore, a namespace with backups
   that can't be destroyed. They also check the PBS behaviors this document relies on, such as

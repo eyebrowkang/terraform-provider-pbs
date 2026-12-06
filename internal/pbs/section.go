@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // ErrNotFound means that the object doesn't exist on the server.
@@ -22,11 +23,15 @@ var ErrNotFound = errors.New("not found")
 // tagged `pbs:"keep"` is only sent when it's set and is never cleared: a password that PBS
 // doesn't return, or a property that the API can't clear. A field tagged `pbs:"clear=v"` is
 // a property that the API can't clear, but that PBS stores as unset when it's written with
-// its default v: an update writes v when the field isn't set.
+// its default v: an update writes v when the field isn't set. A field tagged `pbs:"create"`
+// is a property that can only be set on create, such as a datastore's path: an update leaves
+// it out.
 type Section[T any] struct {
 	c     *Client
 	path  string
 	idKey string
+	// writes, if set, is held during each write: see Client.datastoreWrites.
+	writes *sync.Mutex
 }
 
 func newSection[T any](c *Client, path, idKey string) Section[T] {
@@ -45,6 +50,7 @@ func (s Section[T]) Get(ctx context.Context, id string) (T, error) {
 
 // Create creates the object.
 func (s Section[T]) Create(ctx context.Context, v T) error {
+	defer s.lock()()
 	return s.c.do(ctx, http.MethodPost, s.path, nil, v, nil)
 }
 
@@ -55,12 +61,15 @@ func (s Section[T]) Update(ctx context.Context, id string, v T) error {
 	if err != nil {
 		return err
 	}
+	defer s.lock()()
 	return s.c.do(ctx, http.MethodPut, s.path+path(id), nil, body, nil)
 }
 
 // Delete deletes the object. An object that doesn't exist is no error.
 func (s Section[T]) Delete(ctx context.Context, id string) error {
+	unlock := s.lock()
 	err := s.c.do(ctx, http.MethodDelete, s.path+path(id), nil, nil, nil)
+	unlock()
 	if err != nil {
 		if err := s.notFound(ctx, id, err); errors.Is(err, ErrNotFound) {
 			return nil
@@ -68,6 +77,15 @@ func (s Section[T]) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	return nil
+}
+
+// lock holds the section's write lock, if it has one, and returns the function that releases it.
+func (s Section[T]) lock() (unlock func()) {
+	if s.writes == nil {
+		return func() {}
+	}
+	s.writes.Lock()
+	return s.writes.Unlock
 }
 
 // notFound turns err into ErrNotFound if the object doesn't exist. PBS mostly answers with
@@ -89,7 +107,8 @@ func (s Section[T]) notFound(ctx context.Context, id string, err error) error {
 }
 
 // updateBody returns the body of an update: v's properties without the ID, and "delete"
-// with the optional properties that aren't set, or their defaults for `pbs:"clear=v"`. The properties stay raw JSON, so values such
+// with the optional properties that aren't set, or their defaults for `pbs:"clear=v"`.
+// Properties tagged `pbs:"create"` are left out. The properties stay raw JSON, so values such
 // as large integers are sent exactly as v has them.
 func updateBody(v any, idKey string) (map[string]json.RawMessage, error) {
 	b, err := json.Marshal(v)
@@ -109,11 +128,10 @@ func updateBody(v any, idKey string) (map[string]json.RawMessage, error) {
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		f := rv.Field(i)
 		unset := (f.Kind() == reflect.Pointer && f.IsNil()) || (f.Kind() == reflect.Slice && f.Len() == 0)
-		if !unset {
-			continue
-		}
 		switch tag := field.Tag.Get("pbs"); {
-		case tag == "keep":
+		case tag == "create":
+			delete(body, name)
+		case !unset, tag == "keep":
 		case strings.HasPrefix(tag, "clear="):
 			body[name] = json.RawMessage(strings.TrimPrefix(tag, "clear="))
 		default:
