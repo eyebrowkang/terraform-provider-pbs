@@ -3,7 +3,7 @@
 Every user-visible change, by release. Before 1.0, a release may change resources without
 migrating the state; its notes then say what to import again.
 
-## v0.1.0 (unreleased)
+## v0.1.0 (2026-12-06)
 
 The first release, for PBS 4 and Terraform 1.11 or later.
 
