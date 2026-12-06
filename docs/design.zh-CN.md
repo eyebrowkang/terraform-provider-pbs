@@ -172,7 +172,8 @@ internal/conformance/    the check against PBS's API schema
   支持新的 PBS 版本，从更新这个文件开始。
 - 验收测试对着真实的 PBS 运行：Debian 13 容器（`testacc/`），`proxmox-backup-server` 固定为
   Proxmox 仓库里的确切版本，仓库密钥用 SHA-256 校验。容器直接运行 PBS 的两个守护进程，不用 systemd，
-  所以不需要特权。`testacc/run.sh` 每次运行都启动一个新容器。每个资源都测试创建、更新、清除属性、
+  所以不需要特权。`testacc/run.sh` 每次运行都启动一个新容器，并用同一版本的 `proxmox-backup-client`
+  在里面做一个备份。每个资源都测试创建、更新、清除属性、
   import 和销毁，以及上面的保证：销毁 datastore 后数据还在、有备份的 namespace 无法销毁。测试也检查
   本文依赖的 PBS 行为，例如对不存在的对象返回的状态码。
 - 文档里的示例都在测试中运行。

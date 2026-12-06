@@ -205,7 +205,8 @@ All tests run with Go and Docker, locally and in CI.
 - Acceptance tests run against a real PBS in a Debian 13 container (`testacc/`), with
   `proxmox-backup-server` pinned to an exact version from Proxmox's repository and the
   repository key checked by its SHA-256. The container runs PBS's two daemons directly,
-  without systemd, so it needs no privileges. `testacc/run.sh` starts a new one for each run.
+  without systemd, so it needs no privileges. `testacc/run.sh` starts a new one for each run
+  and makes a backup in it with `proxmox-backup-client`, of the same version.
   For each resource the tests cover create, update, clearing attributes, import and destroy,
   and the guarantees above: data kept after destroying a datastore, a namespace with backups
   that can't be destroyed. They also check the PBS behaviors this document relies on, such as

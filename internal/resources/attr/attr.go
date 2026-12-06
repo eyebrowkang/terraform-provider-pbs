@@ -134,11 +134,17 @@ func Namespace(description string) schema.StringAttribute {
 	return schema.StringAttribute{
 		MarkdownDescription: description + " Leave it unset for the datastore's root namespace.",
 		Optional:            true,
-		Validators: []validator.String{
-			stringvalidator.LengthAtLeast(1),
-			stringvalidator.LengthAtMost(256),
-			stringvalidator.RegexMatches(nsPattern, ""),
-		},
+		Validators:          NamespaceValidators(),
+	}
+}
+
+// NamespaceValidators check a namespace's path, such as "a/b". It can't be empty: that's the
+// root namespace.
+func NamespaceValidators() []validator.String {
+	return []validator.String{
+		stringvalidator.LengthAtLeast(1),
+		stringvalidator.LengthAtMost(256),
+		stringvalidator.RegexMatches(nsPattern, ""),
 	}
 }
 
