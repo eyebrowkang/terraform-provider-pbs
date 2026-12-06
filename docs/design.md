@@ -72,9 +72,10 @@ There are no data sources yet.
   kept.
 - PBS returns only the properties that are set (checked for each object), so attributes are
   `Optional`. `Computed` is only for values that PBS generates, such as a token's secret.
-- A boolean has PBS's default as its default and is never null. PBS doesn't keep a boolean
-  set to its default (it drops `disable = false`), so the provider writes the default by
-  clearing the property and reads a property that isn't set as the default.
+- A boolean has PBS's default as its default and is never null; if the API names no default,
+  it's `false`, as PBS reads it. PBS doesn't always keep a boolean set to its default (it drops
+  a prune job's `disable = false`), so the provider writes the default by clearing the
+  property and reads a property that isn't set as the default.
 - An update sends every attribute the resource manages: the values that are set, and
   `delete` for the ones that aren't. After the update the object is what the plan showed.
 - PBS properties that the provider doesn't model are never sent and stay as they are.
@@ -159,6 +160,9 @@ job updates in one apply would fail.
   The provider doesn't check either: references between resources give Terraform the order.
 - A namespace attribute (`ns`) can't be empty. Leaving it unset means the root namespace:
   PBS keeps an empty namespace on create but drops or ignores it on update.
+- A list, such as a sync job's `group_filter`, can't be empty. Leaving it unset means none,
+  which is how PBS keeps it.
+- A sync job's group filter can't start with `include:`, which PBS accepts but drops.
 - A comment can't be empty or start or end with whitespace. PBS keeps a comment as written
   on create, but on update it trims the comment and drops it if that leaves it empty.
 - `pbs_user` doesn't set passwords. Users that only use API tokens don't need one, and a
@@ -222,4 +226,6 @@ All tests run with Go and Docker, locally and in CI.
 - Password authentication and skipping TLS verification.
 - Checking references between objects that PBS itself accepts.
 - Tape drives, changers, media pools and tape jobs.
+- Encryption keys, and a sync job's keys (`active-encryption-key`, `associated-key`), for now.
+  PBS moves a replaced key into the associated keys, which needs a design of its own.
 - PBS versions before 4.

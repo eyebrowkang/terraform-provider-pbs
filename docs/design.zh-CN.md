@@ -65,8 +65,9 @@ provider 支持 PBS 4 和 Terraform 1.11 及以上（write-only 属性）。它�
   不会保留旧值。
 - PBS 只返回设置过的参数（每种对象都实测过），所以属性是 `Optional`。`Computed` 只用于 PBS 生成的
   值，例如 token 的 secret。
-- 布尔属性的默认值是 PBS 的默认值，永远不是 null。PBS 不保存等于默认值的布尔参数（它会丢掉
-  `disable = false`），所以 provider 写入默认值时清除这个参数，读到没有设置的参数时当作默认值。
+- 布尔属性的默认值是 PBS 的默认值，永远不是 null；API 没有给出默认值时就是 `false`，PBS 也是
+  这样读的。PBS 不一定保存等于默认值的布尔参数（它会丢掉 prune job 的 `disable = false`），所以
+  provider 写入默认值时清除这个参数，读到没有设置的参数时当作默认值。
 - 更新时发送资源管理的全部属性：设置了的发送值，没设置的放进 `delete`。更新之后，对象就是 plan
   显示的样子。
 - provider 没有建模的 PBS 参数从不发送，保持原样。一致性测试列出每一个这样的参数和理由
@@ -133,6 +134,8 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
   引用决定 Terraform 的执行顺序。
 - namespace 属性（`ns`）不能是空字符串，不设置就表示根 namespace：PBS 创建时会保存空的
   namespace，更新时却会丢掉或忽略它。
+- 列表（例如 sync job 的 `group_filter`）不能为空。不设置就表示没有，PBS 也是这样保存的。
+- sync job 的 group filter 不能以 `include:` 开头：PBS 接受它，但保存时会去掉。
 - 注释（comment）不能是空字符串，也不能以空白字符开头或结尾。PBS 创建时按原样保存注释，
   更新时却会去掉首尾空白，变成空字符串就删掉。
 - `pbs_user` 不设置密码。只用 API token 的用户不需要密码，人的密码由本人设置。
@@ -187,4 +190,6 @@ internal/conformance/    the check against PBS's API schema
 - 密码认证和跳过 TLS 校验。
 - 检查 PBS 自己都接受的对象间引用。
 - 磁带驱动器、换带机、介质池和磁带任务。
+- 暂不包括加密密钥，以及 sync job 的密钥（`active-encryption-key`、`associated-key`）。PBS 会把被
+  替换的密钥移进关联密钥，这需要单独设计。
 - PBS 4 之前的版本。

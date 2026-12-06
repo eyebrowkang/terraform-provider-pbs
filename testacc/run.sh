@@ -13,15 +13,17 @@ image=terraform-provider-pbs-testacc
 docker build -q -t "$image" testacc >/dev/null
 # PBS names its first certificate after the hostname plus the DNS search domain, and fails
 # to start when that is longer than 64 characters, as on some CI runners: use no search domain.
-container=$(docker run -d --rm --init --tmpfs /run --dns-search=. -p 127.0.0.1::8007 "$image")
-trap 'docker stop -t 3 "$container" >/dev/null' EXIT
-
-# The conformance test reads the API schema of the PBS version that the tests run against.
-apidoc=/usr/share/doc/proxmox-backup/html/api-viewer/apidoc.js
-if ! docker exec "$container" cat "$apidoc" | cmp -s - internal/conformance/testdata/apidoc.js; then
-    echo "internal/conformance/testdata/apidoc.js isn't the test server's API schema: run make apidoc" >&2
-    exit 1
-fi
+container=$(docker run -d --init --tmpfs /run --dns-search=. -p 127.0.0.1::8007 "$image")
+# On failure, show the server's log before removing the container.
+cleanup() {
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "--- log of the PBS container" >&2
+        docker logs "$container" >&2 || true
+    fi
+    docker rm -f "$container" >/dev/null
+}
+trap cleanup EXIT
 
 port=$(docker port "$container" 8007/tcp | head -n1 | sed 's/.*://')
 endpoint="https://127.0.0.1:$port"
@@ -29,6 +31,17 @@ for _ in $(seq 100); do
     curl -sko /dev/null "$endpoint/" && break
     sleep 0.2
 done
+if ! curl -sko /dev/null "$endpoint/"; then
+    echo "PBS didn't answer at $endpoint (container: $(docker inspect -f '{{.State.Status}}' "$container"))" >&2
+    exit 1
+fi
+
+# The conformance test reads the API schema of the PBS version that the tests run against.
+apidoc=/usr/share/doc/proxmox-backup/html/api-viewer/apidoc.js
+if ! docker exec "$container" cat "$apidoc" | cmp -s - internal/conformance/testdata/apidoc.js; then
+    echo "internal/conformance/testdata/apidoc.js isn't the test server's API schema: run make apidoc" >&2
+    exit 1
+fi
 
 # A token with full rights, created on the fresh server. generate-token prints
 # "Result: {...}".

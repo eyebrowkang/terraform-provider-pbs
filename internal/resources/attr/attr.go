@@ -26,7 +26,8 @@ var (
 	nsPattern      = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
 )
 
-func idValidators() []validator.String {
+// IDValidators check an ID, such as a job's or a datastore's.
+func IDValidators() []validator.String {
 	return []validator.String{stringvalidator.LengthBetween(3, 32), stringvalidator.RegexMatches(idPattern, "")}
 }
 
@@ -36,7 +37,7 @@ func ID(description string) schema.StringAttribute {
 		MarkdownDescription: description + " Changing it replaces the resource.",
 		Required:            true,
 		PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
-		Validators:          idValidators(),
+		Validators:          IDValidators(),
 	}
 }
 
@@ -45,7 +46,7 @@ func Store(description string) schema.StringAttribute {
 	return schema.StringAttribute{
 		MarkdownDescription: description,
 		Required:            true,
-		Validators:          idValidators(),
+		Validators:          IDValidators(),
 	}
 }
 
@@ -133,6 +134,15 @@ func MaxDepth(description string) schema.Int64Attribute {
 	}
 }
 
+// Threads is a number of threads, from 1 to 32, with PBS's default.
+func Threads(description string, def int) schema.Int64Attribute {
+	return schema.Int64Attribute{
+		MarkdownDescription: fmt.Sprintf("%s Defaults to `%d`.", description, def),
+		Optional:            true,
+		Validators:          []validator.Int64{int64validator.Between(1, 32)},
+	}
+}
+
 // Bool is a boolean with PBS's default. It's never null: PBS doesn't keep a boolean set to its
 // default, so BoolToAPI writes the default by clearing the property, and BoolFromAPI reads an
 // unset property as the default.
@@ -160,4 +170,29 @@ func BoolFromAPI(v *bool, def bool) types.Bool {
 		return types.BoolValue(def)
 	}
 	return types.BoolValue(*v)
+}
+
+// ListToAPI converts a list attribute for the API: nil when it isn't set. A list can't be
+// empty (listvalidator.SizeAtLeast(1)): PBS keeps an empty list as not set.
+func ListToAPI(l []types.String) []string {
+	if len(l) == 0 {
+		return nil
+	}
+	out := make([]string, len(l))
+	for i, v := range l {
+		out[i] = v.ValueString()
+	}
+	return out
+}
+
+// ListFromAPI converts a list property for a list attribute: null when it isn't set.
+func ListFromAPI(l []string) []types.String {
+	if len(l) == 0 {
+		return nil
+	}
+	out := make([]types.String, len(l))
+	for i, v := range l {
+		out[i] = types.StringValue(v)
+	}
+	return out
 }

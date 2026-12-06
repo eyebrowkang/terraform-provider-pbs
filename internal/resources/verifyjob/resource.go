@@ -3,7 +3,6 @@ package verifyjob
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -82,14 +81,6 @@ func (r *verifyJob) Metadata(_ context.Context, req resource.MetadataRequest, re
 	resp.TypeName = req.ProviderTypeName + "_verify_job"
 }
 
-func threads(description string, def int) schema.Int64Attribute {
-	return schema.Int64Attribute{
-		MarkdownDescription: fmt.Sprintf("%s Defaults to `%d`.", description, def),
-		Optional:            true,
-		Validators:          []validator.Int64{int64validator.Between(1, 32)},
-	}
-}
-
 func (r *verifyJob) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A verify job: checks the backups of a datastore against their checksums.\n\n" +
@@ -115,8 +106,8 @@ func (r *verifyJob) Schema(_ context.Context, _ resource.SchemaRequest, resp *re
 			"ns": attr.Namespace("The namespace to verify, such as `a/b`."),
 			"max_depth": attr.MaxDepth("How many levels of namespaces below `ns` to verify: `0` verifies only " +
 				"`ns`. Defaults to `7`, all of them."),
-			"read_threads":   threads("The number of threads that read chunks.", 1),
-			"verify_threads": threads("The number of threads that verify chunks.", 4),
+			"read_threads":   attr.Threads("The number of threads that read chunks.", 1),
+			"verify_threads": attr.Threads("The number of threads that verify chunks.", 4),
 		},
 	}
 }
