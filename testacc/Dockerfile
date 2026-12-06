@@ -1,4 +1,5 @@
-# A Proxmox Backup Server for the acceptance tests. The daemons run without systemd.
+# A Proxmox Backup Server for the acceptance tests. The daemons run without systemd. The
+# client makes the backup that the tests check stays (run.sh).
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # The exact PBS version the tests run against.
@@ -22,7 +23,7 @@ RUN set -eux; \
         > /etc/apt/sources.list.d/pbs.sources; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        "proxmox-backup-server=$PBS_VERSION"; \
+        "proxmox-backup-server=$PBS_VERSION" "proxmox-backup-client=$PBS_VERSION"; \
     rm -rf /var/lib/apt/lists/*
 
 # Datastores in the tests go under /datastore.

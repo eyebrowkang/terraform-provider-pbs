@@ -19,6 +19,7 @@ type testObject struct {
 	Secret   *string  `json:"secret,omitempty" pbs:"keep"`
 	List     []string `json:"list,omitempty"`
 	Enable   *bool    `json:"enable,omitempty" pbs:"clear=true"`
+	Path     string   `json:"path,omitempty" pbs:"create"`
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -47,6 +48,11 @@ func TestUpdateBody(t *testing.T) {
 		{
 			name: "a property that the API can't clear is written with its default",
 			in:   testObject{ID: "x", Required: "r", Optional: ptr("o"), Number: ptr(int64(1)), List: []string{"a"}},
+			want: map[string]any{"required": "r", "optional": "o", "number": json.Number("1"), "list": []any{"a"}, "enable": true},
+		},
+		{
+			name: "a property that's only set on create is left out",
+			in:   testObject{ID: "x", Required: "r", Optional: ptr("o"), Number: ptr(int64(1)), List: []string{"a"}, Path: "/p"},
 			want: map[string]any{"required": "r", "optional": "o", "number": json.Number("1"), "list": []any{"a"}, "enable": true},
 		},
 		{

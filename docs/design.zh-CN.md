@@ -71,6 +71,8 @@ provider 支持 PBS 4 和 Terraform 1.11 及以上（write-only 属性）。它�
 - 有些参数不能用 `delete` 清除，但写入默认值时 PBS 会把它存成未设置，例如用户的 `enable`（`true`）
   和 `expire`（`0`）。它们和布尔属性一样：属性有默认值，永远不是 null，provider 通过写入默认值来
   清除参数。
+- 只影响对象如何创建的创建参数，例如 datastore 的 `reuse-datastore`，是默认值为 PBS 默认值的属性。
+  PBS 不保存它，所以 state 保存配置的值；之后修改它不会改变 PBS 上的任何东西，也不会替换对象。
 - 更新时发送资源管理的全部属性：设置了的发送值，没设置的放进 `delete`。更新之后，对象就是 plan
   显示的样子。
 - provider 没有建模的 PBS 参数从不发送，保持原样。一致性测试列出每一个这样的参数和理由
@@ -85,10 +87,14 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 销毁 `pbs_datastore` 只删除它的配置。provider 从不设置 `destroy-data`，chunk 和快照留在磁盘上。
   新的 `pbs_datastore` 设置 `reuse_datastore = true` 就能接回它们；不设置的话，PBS 拒绝在非空
   目录里创建 datastore。
-- 销毁时设置 `keep-job-configs`。datastore 上的任务是别的资源，由它们自己的销毁删除。
+- 销毁时设置 `keep-job-configs`，这样 datastore 上的 ACL 条目也会保留。任务和 ACL 条目是别的资源，
+  由它们自己的销毁删除。
 - 销毁 `pbs_namespace` 从不设置 `delete-groups`。PBS 拒绝删除有备份的 namespace，provider 原样
   报告 PBS 的错误。provider 也拒绝删除有子 namespace 的 namespace：PBS 会把空的子 namespace 一起
-  删掉，而它们可能是别的资源。
+  删掉，而它们可能是别的资源。PBS 只列出 token 能看到的 namespace，所以除非 token 在这个 namespace
+  上有可传播的 `Datastore.Audit`、`Datastore.Modify` 或 `Datastore.Backup`，并且 namespace 下面
+  没有针对这个 token 或它的用户的 ACL 条目（这样的条目可能又收回这些权限），provider 也拒绝删除。
+  读取 ACL 条目需要 `/access/acl` 上的 `Sys.Audit`，所以销毁 namespace 也需要它。
 - 删除备份数据是管理员自己的操作，在网页界面或用 `proxmox-backup-manager` 完成。
 
 ### 只用 API 和 API token
@@ -115,7 +121,7 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 错误信息保留 PBS 自己的原文。
 - 请求不存在的对象时，PBS 大多返回 HTTP 400 和一条消息，有些删除请求返回 404。provider 把对象
   从 state 中移除之前，先列出对象确认它确实不存在，不靠匹配消息文本。
-- 创建和删除 datastore 是 PBS 的任务。provider 等待任务结束，有超时上限。即使任务随后失败（例如
+- 创建和删除 datastore 是 PBS 的任务。provider 等待任务结束，最多 30 分钟。即使任务随后失败（例如
   目录非空），请求本身也会成功，所以以任务的结果为准。任务失败时报告它的状态和日志的最后几行。
 
 ### 版本
@@ -129,7 +135,9 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 在 Terraform 之外修改已建模的属性，会显示为漂移，下一次 apply 会改回来。没有建模的参数不受影响。
 - provider 不检查对象在 plan 和 apply 之间是否被改过。更新写入的就是 plan 显示的内容。
 - Terraform 并行应用资源。PBS 每次写入都会锁住配置文件，provider 又不发送 `digest`，所以并行写入
-  不会冲突。
+  不会冲突。例外是创建 datastore：PBS 一直持有 datastore 配置的锁直到任务结束，在慢速磁盘上可能要
+  几分钟，而其他写入只等这个锁 10 秒。provider 一次只写一个 datastore；其他客户端同时写 datastore
+  仍可能超时。
 - PBS 删除用户时，会删除它的 token 和 token 的 ACL 条目，但不删除用户自己的 ACL 条目。如果有
   `pbs_acl` 资源引用这个用户，Terraform 会先销毁它们。
 - 删除不存在的 ACL 条目也会成功，所以 token 已经被删除时，销毁它的 `pbs_acl` 不会失败。
@@ -169,7 +177,8 @@ internal/conformance/    the check against PBS's API schema
   支持新的 PBS 版本，从更新这个文件开始。
 - 验收测试对着真实的 PBS 运行：Debian 13 容器（`testacc/`），`proxmox-backup-server` 固定为
   Proxmox 仓库里的确切版本，仓库密钥用 SHA-256 校验。容器直接运行 PBS 的两个守护进程，不用 systemd，
-  所以不需要特权。`testacc/run.sh` 每次运行都启动一个新容器。每个资源都测试创建、更新、清除属性、
+  所以不需要特权。`testacc/run.sh` 每次运行都启动一个新容器，并用同一版本的 `proxmox-backup-client`
+  在里面做一个备份。每个资源都测试创建、更新、清除属性、
   import 和销毁，以及上面的保证：销毁 datastore 后数据还在、有备份的 namespace 无法销毁。测试也检查
   本文依赖的 PBS 行为，例如对不存在的对象返回的状态码。
 - 文档里的示例都在测试中运行。

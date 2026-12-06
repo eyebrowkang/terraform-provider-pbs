@@ -21,12 +21,13 @@ import (
 
 // PBS's patterns.
 var (
-	idPattern      = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
-	commentPattern = regexp.MustCompile(`^[[:^cntrl:]]*$`)
-	userIDPattern  = regexp.MustCompile(`^(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
-	tokenIDPattern = regexp.MustCompile(`^(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
-	authIDPattern  = regexp.MustCompile(`^(?:(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)|(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))$`)
-	nsPattern      = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
+	idPattern        = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
+	commentPattern   = regexp.MustCompile(`^[[:^cntrl:]]*$`)
+	multiLinePattern = regexp.MustCompile(`\A(?:[^\p{Cc}]|\n)*\z`)
+	userIDPattern    = regexp.MustCompile(`^(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
+	tokenIDPattern   = regexp.MustCompile(`^(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
+	authIDPattern    = regexp.MustCompile(`^(?:(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)|(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))$`)
+	nsPattern        = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
 )
 
 // IDValidators check an ID, such as a job's or a datastore's.
@@ -71,12 +72,22 @@ func AuthIDValidators() []validator.String {
 // Comment is a single-line comment of up to 128 characters. It can't be empty or start or end
 // with whitespace: PBS trims a comment on update, and drops it if that leaves it empty.
 func Comment() schema.StringAttribute {
+	return comment("A comment.", 128, commentPattern)
+}
+
+// MultiLineComment is a comment of up to 8192 characters that can span lines, such as a
+// datastore's. Like Comment, it can't be empty or start or end with whitespace.
+func MultiLineComment() schema.StringAttribute {
+	return comment("A comment, which can span lines.", 8192, multiLinePattern)
+}
+
+func comment(description string, maxLength int, pattern *regexp.Regexp) schema.StringAttribute {
 	return schema.StringAttribute{
-		MarkdownDescription: "A comment.",
+		MarkdownDescription: description,
 		Optional:            true,
 		Validators: []validator.String{
-			stringvalidator.LengthAtMost(128),
-			stringvalidator.RegexMatches(commentPattern, ""),
+			stringvalidator.LengthAtMost(maxLength),
+			stringvalidator.RegexMatches(pattern, ""),
 			trimmed{},
 		},
 	}
@@ -130,11 +141,17 @@ func Namespace(description string) schema.StringAttribute {
 	return schema.StringAttribute{
 		MarkdownDescription: description + " Leave it unset for the datastore's root namespace.",
 		Optional:            true,
-		Validators: []validator.String{
-			stringvalidator.LengthAtLeast(1),
-			stringvalidator.LengthAtMost(256),
-			stringvalidator.RegexMatches(nsPattern, ""),
-		},
+		Validators:          NamespaceValidators(),
+	}
+}
+
+// NamespaceValidators check a namespace's path, such as "a/b". It can't be empty: that's the
+// root namespace.
+func NamespaceValidators() []validator.String {
+	return []validator.String{
+		stringvalidator.LengthAtLeast(1),
+		stringvalidator.LengthAtMost(256),
+		stringvalidator.RegexMatches(nsPattern, ""),
 	}
 }
 
