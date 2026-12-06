@@ -28,6 +28,11 @@ type spec struct {
 	// create and update are the endpoints, such as "POST /config/prune" and
 	// "PUT /config/prune/{id}". The update path's parameters are the object's identity.
 	create, update string
+	// identity are the properties that identify the object besides the update path's
+	// parameters, with the reason.
+	identity map[string]string
+	// required are the optional properties that the resource requires, with the reason.
+	required map[string]string
 	// providerOnly are the attributes that aren't API properties, with the reason.
 	providerOnly map[string]string
 	// unmodeled are the API properties that the resource doesn't have, with the reason.
@@ -42,6 +47,26 @@ type spec struct {
 
 // specs lists every resource of the provider.
 var specs = map[string]spec{
+	"pbs_acl": {
+		create: "PUT /access/acl",
+		update: "PUT /access/acl",
+		identity: map[string]string{
+			"path":    "PBS identifies an entry by path, auth ID and role",
+			"auth-id": "PBS identifies an entry by path, auth ID and role",
+			"role":    "PBS identifies an entry by path, auth ID and role",
+		},
+		required: map[string]string{
+			"auth-id": "the alternative, group, isn't supported by PBS",
+		},
+		unmodeled: map[string]string{
+			"group":  "PBS doesn't support groups",
+			"delete": "set when the resource is destroyed",
+			"digest": "the provider doesn't send digests",
+		},
+		uncleared: map[string]string{
+			"propagate": "the provider sends PBS's default, true",
+		},
+	},
 	"pbs_api_token": {
 		create: "POST /access/users/{userid}/token/{token-name}",
 		update: "PUT /access/users/{userid}/token/{token-name}",
@@ -135,7 +160,7 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 	if d, ok := update["delete"]; ok && d.Items != nil {
 		deletable = d.Items.Enum
 	}
-	identity := pathParameters(sp.update)
+	identity := append(pathParameters(sp.update), sortedKeys(sp.identity)...)
 
 	for apiName, reason := range sp.unmodeled {
 		if _, ok := create[apiName]; !ok {
@@ -143,6 +168,11 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 		}
 		if _, ok := s.Attributes[attributeName(apiName)]; ok {
 			t.Errorf("unmodeled %s is an attribute", apiName)
+		}
+	}
+	for apiName, reason := range sp.required {
+		if p, ok := create[apiName]; !ok || p.Optional == 0 {
+			t.Errorf("required %s (%s) isn't an optional property of %s", apiName, reason, sp.create)
 		}
 	}
 	for attrName, reason := range sp.replaces {
@@ -174,6 +204,7 @@ func checkResource(t *testing.T, api apiSchema, sp spec, s schema.Schema) {
 			continue
 		}
 		checkAttribute(t, attrName, attr, create[apiName], attributeFacts{
+			required:  create[apiName].Optional == 0 || hasKey(sp.required, apiName),
 			identity:  slices.Contains(identity, apiName),
 			updatable: hasKey(update, apiName) && !slices.Contains(identity, apiName) && !hasKey(sp.replaces, attrName),
 			deletable: slices.Contains(deletable, apiName) || hasKey(sp.uncleared, apiName),
@@ -238,7 +269,7 @@ func checkWriteOnly(t *testing.T, s schema.Schema) {
 }
 
 type attributeFacts struct {
-	identity, updatable, deletable bool
+	required, identity, updatable, deletable bool
 }
 
 func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property, facts attributeFacts) {
@@ -250,9 +281,9 @@ func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property
 		t.Errorf("%s: type %s, want %s for the API's %s", name, got, wantType, p.Type)
 	}
 
-	required := p.Optional == 0
+	required := facts.required
 	if attr.IsRequired() != required {
-		t.Errorf("%s: required = %v, the API says %v", name, attr.IsRequired(), required)
+		t.Errorf("%s: required = %v, want %v", name, attr.IsRequired(), required)
 	}
 
 	// A boolean has PBS's default and is never null; PBS reads a boolean without a default

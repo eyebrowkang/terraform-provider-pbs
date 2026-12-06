@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/pbs"
+	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/acl"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/apitoken"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/prunejob"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/remote"
@@ -150,6 +151,7 @@ func setting(resp *provider.ConfigureResponse, v types.String, attribute, env st
 
 func (p *pbsProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		acl.New,
 		apitoken.New,
 		prunejob.New,
 		verifyjob.New,
