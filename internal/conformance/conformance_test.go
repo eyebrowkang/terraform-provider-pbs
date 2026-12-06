@@ -68,6 +68,17 @@ var specs = map[string]spec{
 			"resync-corrupt": "the provider sends false",
 		},
 	},
+	"pbs_user": {
+		create: "POST /access/users",
+		update: "PUT /access/users/{userid}",
+		unmodeled: map[string]string{
+			"password": "users of API tokens need none, and a person sets their own",
+		},
+		uncleared: map[string]string{
+			"enable": "the provider sends true, which PBS stores as unset",
+			"expire": "the provider sends 0, which PBS stores as unset",
+		},
+	},
 }
 
 func TestEveryResourceHasASpec(t *testing.T) {
@@ -226,18 +237,22 @@ func checkAttribute(t *testing.T, name string, attr schema.Attribute, p property
 		t.Errorf("%s: required = %v, the API says %v", name, attr.IsRequired(), required)
 	}
 
-	if b, ok := attr.(schema.BoolAttribute); ok {
-		// A boolean has PBS's default and is never null. PBS reads a boolean without a default
-		// that isn't set as false.
-		apiDefault, _ := p.Default.(bool)
-		if b.Default == nil {
+	// A boolean has PBS's default and is never null; PBS reads a boolean without a default
+	// that isn't set as false. Other attributes have a default only when PBS can't clear them
+	// but stores the default as unset, such as a user's expire. Nothing else is computed: PBS
+	// doesn't generate these values.
+	if def, ok := attributeDefault(attr); ok || p.Type == "boolean" {
+		apiDefault := p.Default
+		if p.Type == "boolean" && apiDefault == nil {
+			apiDefault = false
+		}
+		switch {
+		case !ok:
 			t.Errorf("%s: no default, want %v", name, apiDefault)
-		} else {
-			var resp defaults.BoolResponse
-			b.Default.DefaultBool(ctx, defaults.BoolRequest{Path: path.Root(name)}, &resp)
-			if resp.PlanValue.ValueBool() != apiDefault {
-				t.Errorf("%s: default %v, the API's is %v", name, resp.PlanValue.ValueBool(), apiDefault)
-			}
+		case apiDefault == nil:
+			t.Errorf("%s: default %v, but the API has none", name, def)
+		case fmt.Sprint(def) != fmt.Sprint(apiDefault):
+			t.Errorf("%s: default %v, the API's is %v", name, def, apiDefault)
 		}
 	} else if attr.IsComputed() {
 		t.Errorf("%s: computed, but PBS doesn't generate it", name)
@@ -336,6 +351,26 @@ func attributeType(attr schema.Attribute) string {
 		}
 	}
 	return fmt.Sprintf("%T", attr)
+}
+
+// attributeDefault returns the attribute's static default, if it has one.
+func attributeDefault(attr schema.Attribute) (any, bool) {
+	ctx := context.Background()
+	switch a := attr.(type) {
+	case schema.BoolAttribute:
+		if a.Default != nil {
+			var resp defaults.BoolResponse
+			a.Default.DefaultBool(ctx, defaults.BoolRequest{Path: path.Root("x")}, &resp)
+			return resp.PlanValue.ValueBool(), true
+		}
+	case schema.Int64Attribute:
+		if a.Default != nil {
+			var resp defaults.Int64Response
+			a.Default.DefaultInt64(ctx, defaults.Int64Request{Path: path.Root("x")}, &resp)
+			return resp.PlanValue.ValueInt64(), true
+		}
+	}
+	return nil, false
 }
 
 func validatorDescriptions(attr schema.Attribute) []string {

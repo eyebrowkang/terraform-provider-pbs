@@ -37,9 +37,7 @@ func TestAccVersion(t *testing.T) {
 	}
 }
 
-// PBS answers a request for a missing object with HTTP 400 and a message, not 404. The
-// provider relies on this (docs/design.md, Errors).
-// The status codes for a missing object, which notFound relies on.
+// The status codes for a missing object, which notFound relies on (docs/design.md, Errors).
 func TestAccMissingObjectStatus(t *testing.T) {
 	c := accClient(t)
 	for _, tc := range []struct {
@@ -50,6 +48,8 @@ func TestAccMissingObjectStatus(t *testing.T) {
 		{http.MethodGet, "/config/prune/missing", http.StatusBadRequest, "no such prune 'missing'"},
 		{http.MethodGet, "/config/remote/missing", http.StatusBadRequest, "no such remote 'missing'"},
 		{http.MethodDelete, "/config/remote/missing", http.StatusNotFound, "remote 'missing' does not exist."},
+		{http.MethodGet, "/access/users/missing@pbs", http.StatusBadRequest, "no such user 'missing@pbs'"},
+		{http.MethodDelete, "/access/users/missing@pbs", http.StatusBadRequest, "user 'missing@pbs' does not exist."},
 	} {
 		err := c.do(context.Background(), tc.method, tc.path, nil, nil, nil)
 		var pbsErr *Error

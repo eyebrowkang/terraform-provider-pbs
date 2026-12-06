@@ -68,6 +68,9 @@ provider 支持 PBS 4 和 Terraform 1.11 及以上（write-only 属性）。它�
 - 布尔属性的默认值是 PBS 的默认值，永远不是 null；API 没有给出默认值时就是 `false`，PBS 也是
   这样读的。PBS 不一定保存等于默认值的布尔参数（它会丢掉 prune job 的 `disable = false`），所以
   provider 写入默认值时清除这个参数，读到没有设置的参数时当作默认值。
+- 有些参数不能用 `delete` 清除，但写入默认值时 PBS 会把它存成未设置，例如用户的 `enable`（`true`）
+  和 `expire`（`0`）。它们和布尔属性一样：属性有默认值，永远不是 null，provider 通过写入默认值来
+  清除参数。
 - 更新时发送资源管理的全部属性：设置了的发送值，没设置的放进 `delete`。更新之后，对象就是 plan
   显示的样子。
 - provider 没有建模的 PBS 参数从不发送，保持原样。一致性测试列出每一个这样的参数和理由
