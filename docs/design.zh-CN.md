@@ -71,6 +71,8 @@ provider 支持 PBS 4 和 Terraform 1.11 及以上（write-only 属性）。它�
 - 有些参数不能用 `delete` 清除，但写入默认值时 PBS 会把它存成未设置，例如用户的 `enable`（`true`）
   和 `expire`（`0`）。它们和布尔属性一样：属性有默认值，永远不是 null，provider 通过写入默认值来
   清除参数。
+- 只影响对象如何创建的创建参数，例如 datastore 的 `reuse-datastore`，是默认值为 PBS 默认值的属性。
+  PBS 不保存它，所以 state 保存配置的值；之后修改它不会改变 PBS 上的任何东西，也不会替换对象。
 - 更新时发送资源管理的全部属性：设置了的发送值，没设置的放进 `delete`。更新之后，对象就是 plan
   显示的样子。
 - provider 没有建模的 PBS 参数从不发送，保持原样。一致性测试列出每一个这样的参数和理由
@@ -85,7 +87,8 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 销毁 `pbs_datastore` 只删除它的配置。provider 从不设置 `destroy-data`，chunk 和快照留在磁盘上。
   新的 `pbs_datastore` 设置 `reuse_datastore = true` 就能接回它们；不设置的话，PBS 拒绝在非空
   目录里创建 datastore。
-- 销毁时设置 `keep-job-configs`。datastore 上的任务是别的资源，由它们自己的销毁删除。
+- 销毁时设置 `keep-job-configs`，这样 datastore 上的 ACL 条目也会保留。任务和 ACL 条目是别的资源，
+  由它们自己的销毁删除。
 - 销毁 `pbs_namespace` 从不设置 `delete-groups`。PBS 拒绝删除有备份的 namespace，provider 原样
   报告 PBS 的错误。provider 也拒绝删除有子 namespace 的 namespace：PBS 会把空的子 namespace 一起
   删掉，而它们可能是别的资源。
@@ -115,7 +118,7 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 错误信息保留 PBS 自己的原文。
 - 请求不存在的对象时，PBS 大多返回 HTTP 400 和一条消息，有些删除请求返回 404。provider 把对象
   从 state 中移除之前，先列出对象确认它确实不存在，不靠匹配消息文本。
-- 创建和删除 datastore 是 PBS 的任务。provider 等待任务结束，有超时上限。即使任务随后失败（例如
+- 创建和删除 datastore 是 PBS 的任务。provider 等待任务结束，最多 30 分钟。即使任务随后失败（例如
   目录非空），请求本身也会成功，所以以任务的结果为准。任务失败时报告它的状态和日志的最后几行。
 
 ### 版本
