@@ -42,6 +42,5 @@ release:
     - glob: terraform-registry-manifest.json
       name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
 
-# The release notes are the version's section of CHANGELOG.md (release.yml).
-changelog:
-  disable: true
+# The release notes are the version's section of CHANGELOG.md: release.yml passes it with
+# --release-notes, and the changelog pipe, which reads that file, must not be disabled.
