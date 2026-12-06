@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -23,6 +24,7 @@ var (
 	idPattern      = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
 	commentPattern = regexp.MustCompile(`^[[:^cntrl:]]*$`)
 	userIDPattern  = regexp.MustCompile(`^(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
+	tokenIDPattern = regexp.MustCompile(`^(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
 	authIDPattern  = regexp.MustCompile(`^(?:(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)|(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))$`)
 	nsPattern      = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
 )
@@ -54,6 +56,11 @@ func Store(description string) schema.StringAttribute {
 // UserIDValidators check a user ID, such as "sync@pbs".
 func UserIDValidators() []validator.String {
 	return []validator.String{stringvalidator.LengthBetween(3, 64), stringvalidator.RegexMatches(userIDPattern, "")}
+}
+
+// TokenIDValidators check an API token ID, such as "sync@pbs!main".
+func TokenIDValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthBetween(3, 64), stringvalidator.RegexMatches(tokenIDPattern, "")}
 }
 
 // AuthIDValidators check a user ID or an API token ID, such as "sync@pbs" or "sync@pbs!main".
@@ -176,6 +183,36 @@ func BoolFromAPI(v *bool, def bool) types.Bool {
 		return types.BoolValue(def)
 	}
 	return types.BoolValue(*v)
+}
+
+// Expire is when an account or a token expires, in seconds since the epoch, with 0 for never.
+// PBS can't clear it, but stores 0 as unset, so it works like a Bool: it defaults to 0 and is
+// never null (Int64ToAPI, Int64FromAPI).
+func Expire(description string) schema.Int64Attribute {
+	return schema.Int64Attribute{
+		MarkdownDescription: description + " In seconds since the epoch; `0` means never. Defaults to `0`.",
+		Optional:            true,
+		Computed:            true,
+		Default:             int64default.StaticInt64(0),
+		Validators:          []validator.Int64{int64validator.AtLeast(0)},
+	}
+}
+
+// Int64ToAPI converts an integer attribute with a default for the API: nil for the default.
+func Int64ToAPI(v types.Int64, def int64) *int64 {
+	if v.ValueInt64() == def {
+		return nil
+	}
+	return v.ValueInt64Pointer()
+}
+
+// Int64FromAPI converts a property for an integer attribute with a default: the default when
+// it isn't set.
+func Int64FromAPI(v *int64, def int64) types.Int64 {
+	if v == nil {
+		return types.Int64Value(def)
+	}
+	return types.Int64Value(*v)
 }
 
 // ListToAPI converts a list attribute for the API: nil when it isn't set. A list can't be

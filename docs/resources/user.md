@@ -35,7 +35,7 @@ resource "pbs_user" "pve" {
 - `comment` (String) A comment.
 - `email` (String) The user's e-mail address.
 - `enable` (Boolean) Whether the user can log in and use its API tokens. Defaults to `true`.
-- `expire` (Number) When the account expires, in seconds since the epoch. `0` means never. Defaults to `0`.
+- `expire` (Number) When the account expires. In seconds since the epoch; `0` means never. Defaults to `0`.
 - `firstname` (String) The user's first name.
 - `lastname` (String) The user's last name.
 

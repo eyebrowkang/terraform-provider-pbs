@@ -5,12 +5,10 @@ import (
 	"context"
 	"regexp"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -57,7 +55,7 @@ var object = crud.Object[model, pbs.User]{
 			UserID:    m.UserID.ValueString(),
 			Comment:   m.Comment.ValueStringPointer(),
 			Enable:    attr.BoolToAPI(m.Enable, true),
-			Expire:    expireToAPI(m.Expire),
+			Expire:    attr.Int64ToAPI(m.Expire, 0),
 			Firstname: m.Firstname.ValueStringPointer(),
 			Lastname:  m.Lastname.ValueStringPointer(),
 			Email:     m.Email.ValueStringPointer(),
@@ -68,28 +66,12 @@ var object = crud.Object[model, pbs.User]{
 			UserID:    types.StringValue(u.UserID),
 			Comment:   types.StringPointerValue(u.Comment),
 			Enable:    attr.BoolFromAPI(u.Enable, true),
-			Expire:    expireFromAPI(u.Expire),
+			Expire:    attr.Int64FromAPI(u.Expire, 0),
 			Firstname: types.StringPointerValue(u.Firstname),
 			Lastname:  types.StringPointerValue(u.Lastname),
 			Email:     types.StringPointerValue(u.Email),
 		}
 	},
-}
-
-// expireToAPI and expireFromAPI convert expire, which is never null: 0, never, is unset on
-// PBS.
-func expireToAPI(v types.Int64) *int64 {
-	if v.ValueInt64() == 0 {
-		return nil
-	}
-	return v.ValueInt64Pointer()
-}
-
-func expireFromAPI(v *int64) types.Int64 {
-	if v == nil {
-		return types.Int64Value(0)
-	}
-	return types.Int64Value(*v)
 }
 
 func (r *user) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -120,16 +102,9 @@ func (r *user) Schema(_ context.Context, _ resource.SchemaRequest, resp *resourc
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators:    attr.UserIDValidators(),
 			},
-			"comment": attr.Comment(),
-			"enable":  attr.Bool("Whether the user can log in and use its API tokens.", true),
-			"expire": schema.Int64Attribute{
-				MarkdownDescription: "When the account expires, in seconds since the epoch. `0` means never. " +
-					"Defaults to `0`.",
-				Optional:   true,
-				Computed:   true,
-				Default:    int64default.StaticInt64(0),
-				Validators: []validator.Int64{int64validator.AtLeast(0)},
-			},
+			"comment":   attr.Comment(),
+			"enable":    attr.Bool("Whether the user can log in and use its API tokens.", true),
+			"expire":    attr.Expire("When the account expires."),
 			"firstname": text("The user's first name."),
 			"lastname":  text("The user's last name."),
 			"email":     text("The user's e-mail address."),

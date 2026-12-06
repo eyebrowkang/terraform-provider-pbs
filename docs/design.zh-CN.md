@@ -133,8 +133,8 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - PBS 删除用户时，会删除它的 token 和 token 的 ACL 条目，但不删除用户自己的 ACL 条目。如果有
   `pbs_acl` 资源引用这个用户，Terraform 会先销毁它们。
 - 删除不存在的 ACL 条目也会成功，所以 token 已经被删除时，销毁它的 `pbs_acl` 不会失败。
-- PBS 接受引用了不存在的 datastore 或 remote 的任务和 ACL 条目。provider 也不检查：资源之间的
-  引用决定 Terraform 的执行顺序。
+- PBS 接受引用了不存在的 datastore 或 remote 的任务和 ACL 条目，也接受不存在的用户的 API token。
+  provider 也不检查：资源之间的引用决定 Terraform 的执行顺序。
 - namespace 属性（`ns`）不能是空字符串，不设置就表示根 namespace：PBS 创建时会保存空的
   namespace，更新时却会丢掉或忽略它。
 - 列表（例如 sync job 的 `group_filter`）不能为空。不设置就表示没有，PBS 也是这样保存的。
