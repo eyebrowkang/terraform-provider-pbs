@@ -63,6 +63,8 @@ if ! out=$(docker exec -e PBS_REPOSITORY='root@pam!testacc@localhost:fixture' -e
     exit 1
 fi
 
+# The packages share the server, so they run one at a time (-p 1): PBS holds the
+# datastores' lock while it creates a datastore, and other writes wait only 10 seconds.
 [ $# -gt 0 ] || set -- ./...
 PBS_ENDPOINT=$endpoint PBS_API_TOKEN=$token PBS_FINGERPRINT=$fingerprint TF_ACC=1 \
-    go test -count=1 "$@"
+    go test -count=1 -p 1 "$@"

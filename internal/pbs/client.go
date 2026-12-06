@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -37,6 +38,11 @@ type Client struct {
 	auth      string
 	userAgent string
 	http      *http.Client
+
+	// datastoreWrites makes the client write one datastore at a time. PBS holds the lock of
+	// the datastores' configuration while a task creates a datastore, which can take minutes
+	// on slow disks, and other writes wait only 10 seconds for it.
+	datastoreWrites sync.Mutex
 }
 
 // requestTimeout bounds a single request. Long operations run as tasks, which are polled

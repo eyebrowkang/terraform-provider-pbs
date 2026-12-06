@@ -135,7 +135,9 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 在 Terraform 之外修改已建模的属性，会显示为漂移，下一次 apply 会改回来。没有建模的参数不受影响。
 - provider 不检查对象在 plan 和 apply 之间是否被改过。更新写入的就是 plan 显示的内容。
 - Terraform 并行应用资源。PBS 每次写入都会锁住配置文件，provider 又不发送 `digest`，所以并行写入
-  不会冲突。
+  不会冲突。例外是创建 datastore：PBS 一直持有 datastore 配置的锁直到任务结束，在慢速磁盘上可能要
+  几分钟，而其他写入只等这个锁 10 秒。provider 一次只写一个 datastore；其他客户端同时写 datastore
+  仍可能超时。
 - PBS 删除用户时，会删除它的 token 和 token 的 ACL 条目，但不删除用户自己的 ACL 条目。如果有
   `pbs_acl` 资源引用这个用户，Terraform 会先销毁它们。
 - 删除不存在的 ACL 条目也会成功，所以 token 已经被删除时，销毁它的 `pbs_acl` 不会失败。

@@ -17,9 +17,11 @@ type Datastore struct {
 	VerifyNew  *bool   `json:"verify-new,omitempty"`
 }
 
-// Datastores are the datastores' configurations.
+// Datastores are the datastores' configurations. The client writes one datastore at a time.
 func (c *Client) Datastores() Section[Datastore] {
-	return newSection[Datastore](c, "/config/datastore", "name")
+	s := newSection[Datastore](c, "/config/datastore", "name")
+	s.writes = &c.datastoreWrites
+	return s
 }
 
 // CreateDatastore creates the datastore and waits for the task. PBS creates it in an empty
@@ -29,6 +31,8 @@ func (c *Client) CreateDatastore(ctx context.Context, d Datastore, reuse bool) e
 		Datastore
 		Reuse bool `json:"reuse-datastore,omitempty"`
 	}{d, reuse}
+	c.datastoreWrites.Lock()
+	defer c.datastoreWrites.Unlock()
 	var upid string
 	if err := c.do(ctx, http.MethodPost, "/config/datastore", nil, body, &upid); err != nil {
 		return err
@@ -40,6 +44,8 @@ func (c *Client) CreateDatastore(ctx context.Context, d Datastore, reuse bool) e
 // deletes the data, and keeps the jobs and ACL entries that refer to the datastore. A
 // datastore that doesn't exist is no error.
 func (c *Client) DeleteDatastore(ctx context.Context, name string) error {
+	c.datastoreWrites.Lock()
+	defer c.datastoreWrites.Unlock()
 	var upid string
 	err := c.do(ctx, http.MethodDelete, "/config/datastore"+path(name), url.Values{"keep-job-configs": {"true"}}, nil, &upid)
 	if err != nil {

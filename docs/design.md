@@ -163,7 +163,10 @@ job updates in one apply would fail.
 - Between plan and apply the provider doesn't check whether the object changed. The update
   writes what the plan showed.
 - Terraform applies resources in parallel. PBS locks its configuration files on each write,
-  and the provider doesn't send `digest`, so parallel writes don't conflict.
+  and the provider doesn't send `digest`, so parallel writes don't conflict. The exception is
+  creating a datastore: PBS holds the datastores' lock until the task ends, which can take
+  minutes on slow disks, and other writes wait only 10 seconds for it. The provider writes
+  one datastore at a time; another client writing datastores meanwhile may still time out.
 - Deleting a user in PBS deletes its tokens and their ACL entries, but not the user's own ACL
   entries. With `pbs_acl` resources that refer to the user, Terraform destroys them first.
 - Deleting an ACL entry that doesn't exist succeeds, so destroying a `pbs_acl` whose token
