@@ -142,8 +142,10 @@ func (r *apiToken) Configure(_ context.Context, req resource.ConfigureRequest, _
 	}
 }
 
-// readBack reads the token of m into the state after a write.
+// readBack reads the token of m into the state after a write. If that fails, the state has m:
+// its secret may be new, and PBS doesn't return it again.
 func (r *apiToken) readBack(ctx context.Context, m model, state *tfsdk.State, diags *diag.Diagnostics, summary string) {
+	diags.Append(state.Set(ctx, m)...)
 	userid, name := m.split()
 	t, err := r.client.Tokens(userid).Get(ctx, name)
 	if err != nil {
