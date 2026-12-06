@@ -37,7 +37,7 @@ resource "pbs_datastore" "main" {
 
 - `comment` (String) A comment, which can span lines.
 - `gc_schedule` (String) When garbage collection runs, as a calendar event such as `daily` or `sat 05:00`. Without it, garbage collection only runs when started.
-- `reuse_datastore` (Boolean) Whether to create the datastore in a directory that holds a datastore already, such as one whose configuration was destroyed, taking over its data. It only matters when the datastore is created. Defaults to `false`.
+- `reuse_datastore` (Boolean) Whether to create the datastore in a directory that holds a datastore already, such as one whose configuration was destroyed, taking over its data. It only matters when the datastore is created: removing it afterwards changes nothing. Defaults to `false`.
 - `verify_new` (Boolean) Whether PBS verifies each backup right after it finishes. Defaults to `false`.
 
 ## Import

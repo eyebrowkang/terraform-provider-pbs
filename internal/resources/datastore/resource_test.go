@@ -113,11 +113,19 @@ func TestAccDatastore(t *testing.T) {
 				Check: acctest.Equals(t, section, "acc-store-renamed", pbs.Datastore{Name: "acc-store-renamed", Path: path}),
 			},
 			{
-				// Changing reuse_datastore changes nothing on PBS.
+				// Removing reuse_datastore afterwards changes nothing.
 				Config: config("acc-store-renamed", path, ""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
+			{
+				// Setting it to false is a change in the state only.
+				Config: config("acc-store-renamed", path, "reuse_datastore = false"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
 				},
+				Check: acctest.Equals(t, section, "acc-store-renamed", pbs.Datastore{Name: "acc-store-renamed", Path: path}),
 			},
 		},
 	})
