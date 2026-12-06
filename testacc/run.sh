@@ -11,7 +11,9 @@ cd "$(dirname "$0")/.."
 image=terraform-provider-pbs-testacc
 
 docker build -q -t "$image" testacc >/dev/null
-container=$(docker run -d --init --tmpfs /run -p 127.0.0.1::8007 "$image")
+# PBS names its first certificate after the hostname plus the DNS search domain, and fails
+# to start when that is longer than 64 characters, as on some CI runners: use no search domain.
+container=$(docker run -d --init --tmpfs /run --dns-search=. -p 127.0.0.1::8007 "$image")
 # On failure, show the server's log before removing the container.
 cleanup() {
     status=$?
