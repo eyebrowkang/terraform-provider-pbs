@@ -58,8 +58,8 @@ func (c *Client) CreateNamespace(ctx context.Context, store, ns string) error {
 // delete the empty ones with it. A namespace that doesn't exist is no error.
 //
 // PBS lists only the namespaces that the client may see, but deletes the empty ones below a
-// namespace whether the client may see them or not. So the client must see all of them: it
-// needs a privilege that lets it list namespaces on the namespace, propagated.
+// namespace whether the client may see them or not. So the client must see all of them
+// (seesBelow).
 func (c *Client) DeleteNamespace(ctx context.Context, store, ns string) error {
 	if err := c.seesBelow(ctx, store, ns); err != nil {
 		return err
@@ -87,24 +87,57 @@ func (c *Client) DeleteNamespace(ctx context.Context, store, ns string) error {
 	return c.do(ctx, http.MethodDelete, "/admin/datastore"+path(store, "namespace"), url.Values{"ns": {ns}}, nil, nil)
 }
 
-// seesBelow returns an error unless the client has a privilege that lets it list namespaces,
-// Datastore.Audit, .Modify or .Backup, on the namespace, propagated to the ones below it.
+// seesBelow returns an error unless the client sees every namespace below ns. It needs a
+// privilege that lets it list namespaces, Datastore.Audit, .Modify or .Backup, on ns,
+// propagated, and no ACL entry for its token or the token's user below ns, which could take
+// that privilege away there. Finding such entries needs Sys.Audit on /access/acl: PBS shows a
+// token without it no entries.
 func (c *Client) seesBelow(ctx context.Context, store, ns string) error {
+	nsPath := "/datastore/" + store + "/" + ns
 	// An ACL path has at most 128 characters, so a longer one has the privileges that its
 	// longest ancestor within them propagates.
-	aclPath := "/datastore/" + store + "/" + ns
+	aclPath := nsPath
 	for len(aclPath) > 128 {
 		aclPath = aclPath[:strings.LastIndex(aclPath, "/")]
 	}
-	var perms map[string]map[string]bool
-	if err := c.do(ctx, http.MethodGet, "/access/permissions", url.Values{"path": {aclPath}}, nil, &perms); err != nil {
+	privs, err := c.privileges(ctx, aclPath)
+	if err != nil {
 		return err
 	}
-	privs := perms[aclPath]
-	if privs["Datastore.Audit"] || privs["Datastore.Modify"] || privs["Datastore.Backup"] {
-		return nil
+	if !privs["Datastore.Audit"] && !privs["Datastore.Modify"] && !privs["Datastore.Backup"] {
+		return fmt.Errorf("namespace %s of datastore %s: the API token may not see every namespace below it, "+
+			"which PBS would delete with it. It needs Datastore.Audit, Datastore.Modify or Datastore.Backup on %s, "+
+			"propagated", ns, store, aclPath)
 	}
-	return fmt.Errorf("namespace %s of datastore %s: the API token may not see every namespace below it, "+
-		"which PBS would delete with it. It needs Datastore.Audit, Datastore.Modify or Datastore.Backup on %s, "+
-		"propagated", ns, store, aclPath)
+
+	if privs, err := c.privileges(ctx, "/access/acl"); err != nil {
+		return err
+	} else if _, ok := privs["Sys.Audit"]; !ok {
+		return fmt.Errorf("namespace %s of datastore %s: the API token needs Sys.Audit on /access/acl to check that "+
+			"no ACL entry hides a namespace below it from the token, which PBS would delete with it", ns, store)
+	}
+	var entries []struct {
+		Path string `json:"path"`
+		UGID string `json:"ugid"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/access/acl", url.Values{"path": {aclPath}}, nil, &entries); err != nil {
+		return err
+	}
+	user, _, _ := strings.Cut(c.tokenID, "!")
+	for _, e := range entries {
+		if strings.HasPrefix(e.Path, nsPath+"/") && (e.UGID == c.tokenID || e.UGID == user) {
+			return fmt.Errorf("namespace %s of datastore %s: the ACL entry for %s on %s may hide namespaces below "+
+				"it from the API token, which PBS would delete with it", ns, store, e.UGID, e.Path)
+		}
+	}
+	return nil
+}
+
+// privileges returns the client's privileges on the path, each with whether it propagates.
+func (c *Client) privileges(ctx context.Context, aclPath string) (map[string]bool, error) {
+	var perms map[string]map[string]bool
+	if err := c.do(ctx, http.MethodGet, "/access/permissions", url.Values{"path": {aclPath}}, nil, &perms); err != nil {
+		return nil, err
+	}
+	return perms[aclPath], nil
 }

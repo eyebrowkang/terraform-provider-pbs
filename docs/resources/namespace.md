@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   A namespace in a datastore. PBS can't change a namespace, so changing an attribute replaces it.
   Destroying it never deletes backups: PBS refuses to delete a namespace that holds backups, and the provider refuses to delete one with child namespaces, which PBS would delete with it.
-  Managing it needs Datastore.Modify on the parent namespace, /datastore/{store} or /datastore/{store}/{parent}. Destroying it also needs Datastore.Audit, Datastore.Modify or Datastore.Backup on the namespace, propagated: PBS lists only the namespaces that the API token may see, but deletes the empty ones below a namespace whether it may see them or not. The role DatastoreAdmin on the datastore, propagated, has all of them.
+  Managing it needs Datastore.Modify on the parent namespace, /datastore/{store} or /datastore/{store}/{parent}. Destroying it also needs Datastore.Audit, Datastore.Modify or Datastore.Backup on the namespace, propagated, with no ACL entry for the API token or its user below the namespace, and Sys.Audit on /access/acl to check that: PBS lists only the namespaces that the API token may see, but deletes the empty ones below a namespace whether it may see them or not. The role DatastoreAdmin on the datastore, propagated, and the role Audit on /access/acl have all of them.
 ---
 
 # pbs_namespace (Resource)
@@ -14,7 +14,7 @@ A namespace in a datastore. PBS can't change a namespace, so changing an attribu
 
 Destroying it never deletes backups: PBS refuses to delete a namespace that holds backups, and the provider refuses to delete one with child namespaces, which PBS would delete with it.
 
-Managing it needs `Datastore.Modify` on the parent namespace, `/datastore/{store}` or `/datastore/{store}/{parent}`. Destroying it also needs `Datastore.Audit`, `Datastore.Modify` or `Datastore.Backup` on the namespace, propagated: PBS lists only the namespaces that the API token may see, but deletes the empty ones below a namespace whether it may see them or not. The role `DatastoreAdmin` on the datastore, propagated, has all of them.
+Managing it needs `Datastore.Modify` on the parent namespace, `/datastore/{store}` or `/datastore/{store}/{parent}`. Destroying it also needs `Datastore.Audit`, `Datastore.Modify` or `Datastore.Backup` on the namespace, propagated, with no ACL entry for the API token or its user below the namespace, and `Sys.Audit` on `/access/acl` to check that: PBS lists only the namespaces that the API token may see, but deletes the empty ones below a namespace whether it may see them or not. The role `DatastoreAdmin` on the datastore, propagated, and the role `Audit` on `/access/acl` have all of them.
 
 ## Example Usage
 

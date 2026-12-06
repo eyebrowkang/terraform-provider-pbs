@@ -34,8 +34,10 @@ type Config struct {
 
 // Client sends requests to one server. It's safe for concurrent use.
 type Client struct {
-	baseURL   string
-	auth      string
+	baseURL string
+	auth    string
+	// tokenID is the API token's ID, user@realm!name.
+	tokenID   string
 	userAgent string
 	http      *http.Client
 
@@ -72,6 +74,7 @@ func New(cfg Config) (*Client, error) {
 	return &Client{
 		baseURL:   baseURL,
 		auth:      "PBSAPIToken=" + cfg.APIToken,
+		tokenID:   strings.SplitN(cfg.APIToken, ":", 2)[0],
 		userAgent: cfg.UserAgent,
 		http:      &http.Client{Transport: transport, Timeout: requestTimeout},
 	}, nil

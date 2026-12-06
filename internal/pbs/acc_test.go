@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // accClient returns a client for the PBS that the PBS_* environment variables name. The test
@@ -66,56 +67,100 @@ func TestAccMissingObjectStatus(t *testing.T) {
 	}
 }
 
+// aclRole is a role on a path.
+type aclRole struct {
+	path, role string
+	propagate  bool
+}
+
+// restrictedClient returns a client for a new user's new token. The user and the token have
+// the given roles.
+func restrictedClient(t *testing.T, c *Client, user string, roles ...aclRole) *Client {
+	t.Helper()
+	ctx := context.Background()
+	// PBS rereads user.cfg and acl.cfg only when their mtime changes, so it may miss a write in
+	// the same clock tick as the one before: wait a tick before each.
+	write := func(method, path string, body, result any) {
+		t.Helper()
+		time.Sleep(10 * time.Millisecond)
+		if err := c.do(ctx, method, path, nil, body, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(http.MethodPost, "/access/users", map[string]any{"userid": user}, nil)
+	var token struct {
+		Value string `json:"value"`
+	}
+	write(http.MethodPost, "/access/users/"+user+"/token/t", map[string]any{}, &token)
+	for _, authID := range []string{user, user + "!t"} {
+		for _, r := range roles {
+			write(http.MethodPut, "/access/acl", map[string]any{"path": r.path, "role": r.role, "auth-id": authID, "propagate": r.propagate}, nil)
+		}
+	}
+	restricted, err := New(Config{
+		Endpoint:    os.Getenv("PBS_ENDPOINT"),
+		APIToken:    user + "!t:" + token.Value,
+		Fingerprint: os.Getenv("PBS_FINGERPRINT"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return restricted
+}
+
 // PBS lists only the namespaces that the client may see, but deletes the empty ones below a
 // namespace whether the client may see them or not. DeleteNamespace refuses unless the client
 // sees all of them.
 func TestAccDeleteNamespaceUnseenChild(t *testing.T) {
 	ctx := context.Background()
 	c := accClient(t)
-	for _, ns := range []string{"hide", "hide/child"} {
-		if err := c.CreateNamespace(ctx, "fixture", ns); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// A token that may delete the namespace hide (Datastore.Modify on its parent) and see it,
-	// but nothing below it: its user and itself have roles that don't propagate.
-	if err := c.Users().Create(ctx, User{UserID: "acc-hide@pbs"}); err != nil {
-		t.Fatal(err)
-	}
-	var token struct {
-		Value string `json:"value"`
-	}
-	if err := c.do(ctx, http.MethodPost, "/access/users/acc-hide@pbs/token/t", nil, map[string]any{}, &token); err != nil {
-		t.Fatal(err)
-	}
-	for _, authID := range []string{"acc-hide@pbs", "acc-hide@pbs!t"} {
-		for path, role := range map[string]string{"/datastore/fixture": "DatastoreAdmin", "/datastore/fixture/hide": "Audit"} {
-			acl := map[string]any{"path": path, "role": role, "auth-id": authID, "propagate": false}
-			if err := c.do(ctx, http.MethodPut, "/access/acl", nil, acl, nil); err != nil {
+	for _, tc := range []struct {
+		name  string
+		roles []aclRole
+		want  string
+	}{
+		{
+			// The token may delete the namespace (Datastore.Modify on its parent) and see it,
+			// but nothing below it: its roles don't propagate.
+			name: "acc-hide",
+			roles: []aclRole{
+				{"/datastore/fixture", "DatastoreAdmin", false},
+				{"/datastore/fixture/acc-hide", "Audit", false},
+			},
+			want: "may not see every namespace below it",
+		},
+		{
+			// The token may do anything on the datastore, but nothing on the child.
+			name: "acc-deny",
+			roles: []aclRole{
+				{"/datastore/fixture", "DatastoreAdmin", true},
+				{"/access/acl", "Audit", false},
+				{"/datastore/fixture/acc-deny/child", "NoAccess", false},
+			},
+			want: "on /datastore/fixture/acc-deny/child may hide namespaces",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, ns := range []string{tc.name, tc.name + "/child"} {
+				if err := c.CreateNamespace(ctx, "fixture", ns); err != nil {
+					t.Fatal(err)
+				}
+			}
+			restricted := restrictedClient(t, c, tc.name+"@pbs", tc.roles...)
+
+			seen, err := restricted.Namespaces(ctx, "fixture")
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-	}
-	restricted, err := New(Config{
-		Endpoint:    os.Getenv("PBS_ENDPOINT"),
-		APIToken:    "acc-hide@pbs!t:" + token.Value,
-		Fingerprint: os.Getenv("PBS_FINGERPRINT"),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	seen, err := restricted.Namespaces(ctx, "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(seen, "hide") || slices.Contains(seen, "hide/child") {
-		t.Errorf("the restricted token sees %q, want hide without hide/child", seen)
-	}
-	if err := restricted.DeleteNamespace(ctx, "fixture", "hide"); err == nil || !strings.Contains(err.Error(), "may not see every namespace below it") {
-		t.Errorf("err = %v", err)
-	}
-	if err := c.GetNamespace(ctx, "fixture", "hide/child"); err != nil {
-		t.Errorf("hide/child: %v", err)
+			if !slices.Contains(seen, tc.name) || slices.Contains(seen, tc.name+"/child") {
+				t.Errorf("the restricted token sees %q, want %s without its child", seen, tc.name)
+			}
+			if err := restricted.DeleteNamespace(ctx, "fixture", tc.name); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+			if err := c.GetNamespace(ctx, "fixture", tc.name+"/child"); err != nil {
+				t.Errorf("the child: %v", err)
+			}
+		})
 	}
 }

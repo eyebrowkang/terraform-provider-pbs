@@ -92,9 +92,9 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 - 销毁 `pbs_namespace` 从不设置 `delete-groups`。PBS 拒绝删除有备份的 namespace，provider 原样
   报告 PBS 的错误。provider 也拒绝删除有子 namespace 的 namespace：PBS 会把空的子 namespace 一起
   删掉，而它们可能是别的资源。PBS 只列出 token 能看到的 namespace，所以除非 token 在这个 namespace
-  上有可传播的 `Datastore.Audit`、`Datastore.Modify` 或 `Datastore.Backup`，provider 也拒绝删除。
-  如果 namespace 下面有 ACL 条目收回了 provider 的 token 的这些权限，子 namespace 仍然会对它隐藏；
-  要找出这样的条目需要 `/access/acl` 上的 `Sys.Audit`，provider 不要求这个权限。
+  上有可传播的 `Datastore.Audit`、`Datastore.Modify` 或 `Datastore.Backup`，并且 namespace 下面
+  没有针对这个 token 或它的用户的 ACL 条目（这样的条目可能又收回这些权限），provider 也拒绝删除。
+  读取 ACL 条目需要 `/access/acl` 上的 `Sys.Audit`，所以销毁 namespace 也需要它。
 - 删除备份数据是管理员自己的操作，在网页界面或用 `proxmox-backup-manager` 完成。
 
 ### 只用 API 和 API token
