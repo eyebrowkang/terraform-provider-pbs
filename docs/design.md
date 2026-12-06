@@ -171,8 +171,9 @@ job updates in one apply would fail.
   entries. With `pbs_acl` resources that refer to the user, Terraform destroys them first.
 - Deleting an ACL entry that doesn't exist succeeds, so destroying a `pbs_acl` whose token
   was already deleted doesn't fail.
-- PBS accepts jobs and ACL entries that refer to a datastore or remote that doesn't exist.
-  The provider doesn't check either: references between resources give Terraform the order.
+- PBS accepts jobs and ACL entries that refer to a datastore or remote that doesn't exist, and
+  API tokens of a user that doesn't exist. The provider doesn't check either: references
+  between resources give Terraform the order.
 - A namespace attribute (`ns`) can't be empty. Leaving it unset means the root namespace:
   PBS keeps an empty namespace on create but drops or ignores it on update.
 - A list, such as a sync job's `group_filter`, can't be empty. Leaving it unset means none,
