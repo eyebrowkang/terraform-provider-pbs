@@ -76,6 +76,10 @@ There are no data sources yet.
   it's `false`, as PBS reads it. PBS doesn't always keep a boolean set to its default (it drops
   a prune job's `disable = false`), so the provider writes the default by clearing the
   property and reads a property that isn't set as the default.
+- Some properties can't be cleared with `delete`, but PBS stores them as unset when they're
+  written with their default, such as a user's `enable` (`true`) and `expire` (`0`). They work
+  like booleans: the attribute has the default and is never null, and the provider clears the
+  property by writing the default.
 - An update sends every attribute the resource manages: the values that are set, and
   `delete` for the ones that aren't. After the update the object is what the plan showed.
 - PBS properties that the provider doesn't model are never sent and stay as they are.

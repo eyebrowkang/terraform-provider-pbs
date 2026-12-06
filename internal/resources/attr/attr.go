@@ -22,6 +22,7 @@ import (
 var (
 	idPattern      = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
 	commentPattern = regexp.MustCompile(`^[[:^cntrl:]]*$`)
+	userIDPattern  = regexp.MustCompile(`^(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
 	authIDPattern  = regexp.MustCompile(`^(?:(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)|(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))$`)
 	nsPattern      = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
 )
@@ -48,6 +49,11 @@ func Store(description string) schema.StringAttribute {
 		Required:            true,
 		Validators:          IDValidators(),
 	}
+}
+
+// UserIDValidators check a user ID, such as "sync@pbs".
+func UserIDValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthBetween(3, 64), stringvalidator.RegexMatches(userIDPattern, "")}
 }
 
 // AuthIDValidators check a user ID or an API token ID, such as "sync@pbs" or "sync@pbs!main".

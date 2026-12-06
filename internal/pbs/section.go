@@ -20,7 +20,9 @@ var ErrNotFound = errors.New("not found")
 // T is a struct whose fields carry the API's property names as JSON tags. A pointer or slice
 // field is an optional property: nil, or an empty slice, means that it isn't set. A field
 // tagged `pbs:"keep"` is only sent when it's set and is never cleared: a password that PBS
-// doesn't return, or a property that the API can't clear.
+// doesn't return, or a property that the API can't clear. A field tagged `pbs:"clear=v"` is
+// a property that the API can't clear, but that PBS stores as unset when it's written with
+// its default v: an update writes v when the field isn't set.
 type Section[T any] struct {
 	c     *Client
 	path  string
@@ -87,7 +89,7 @@ func (s Section[T]) notFound(ctx context.Context, id string, err error) error {
 }
 
 // updateBody returns the body of an update: v's properties without the ID, and "delete"
-// with the optional properties that aren't set. The properties stay raw JSON, so values such
+// with the optional properties that aren't set, or their defaults for `pbs:"clear=v"`. The properties stay raw JSON, so values such
 // as large integers are sent exactly as v has them.
 func updateBody(v any, idKey string) (map[string]json.RawMessage, error) {
 	b, err := json.Marshal(v)
@@ -107,7 +109,14 @@ func updateBody(v any, idKey string) (map[string]json.RawMessage, error) {
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		f := rv.Field(i)
 		unset := (f.Kind() == reflect.Pointer && f.IsNil()) || (f.Kind() == reflect.Slice && f.Len() == 0)
-		if unset && field.Tag.Get("pbs") != "keep" {
+		if !unset {
+			continue
+		}
+		switch tag := field.Tag.Get("pbs"); {
+		case tag == "keep":
+		case strings.HasPrefix(tag, "clear="):
+			body[name] = json.RawMessage(strings.TrimPrefix(tag, "clear="))
+		default:
 			clear = append(clear, name)
 		}
 	}

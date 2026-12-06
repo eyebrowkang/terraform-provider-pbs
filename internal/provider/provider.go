@@ -18,6 +18,7 @@ import (
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/prunejob"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/remote"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/syncjob"
+	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/user"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/verifyjob"
 )
 
@@ -152,6 +153,7 @@ func (p *pbsProvider) Resources(context.Context) []func() resource.Resource {
 		verifyjob.New,
 		remote.New,
 		syncjob.New,
+		user.New,
 	}
 }
 
