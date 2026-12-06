@@ -3,14 +3,20 @@
 package acctest
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/pbs"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/provider"
@@ -71,3 +77,39 @@ func ExampleImportID(t *testing.T, resourceType string) string {
 	t.Fatalf("no terraform import command in the import.sh of %s", resourceType)
 	return ""
 }
+
+// Equals checks that the object with the given ID is want on PBS.
+func Equals[T any](t *testing.T, section func(*pbs.Client) pbs.Section[T], id string, want T) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		got, err := section(Client(t)).Get(context.Background(), id)
+		if err != nil {
+			return err
+		}
+		if d := cmp.Diff(want, got); d != "" {
+			return fmt.Errorf("%s on PBS (-want +got):\n%s", id, d)
+		}
+		return nil
+	}
+}
+
+// Destroyed checks that PBS has none of the state's resources of the given type.
+func Destroyed[T any](t *testing.T, resourceType string, section func(*pbs.Client) pbs.Section[T]) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for _, rs := range s.RootModule().Resources {
+			if rs.Type != resourceType {
+				continue
+			}
+			_, err := section(Client(t)).Get(context.Background(), rs.Primary.ID)
+			if err == nil {
+				return fmt.Errorf("%s %s still exists", resourceType, rs.Primary.ID)
+			}
+			if !errors.Is(err, pbs.ErrNotFound) {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// Ptr returns a pointer to v, for the optional fields of the client's types.
+func Ptr[T any](v T) *T { return &v }

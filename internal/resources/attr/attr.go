@@ -1,0 +1,137 @@
+// Package attr holds the attributes that several resources share, with PBS's constraints,
+// and the conversions they need.
+package attr
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+// PBS's patterns.
+var (
+	idPattern      = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
+	commentPattern = regexp.MustCompile(`^[[:^cntrl:]]*$`)
+	nsPattern      = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
+)
+
+func idValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthBetween(3, 32), stringvalidator.RegexMatches(idPattern, "")}
+}
+
+// ID is the object's ID, such as a job's: required, and changing it replaces the object.
+func ID(description string) schema.StringAttribute {
+	return schema.StringAttribute{
+		MarkdownDescription: description + " Changing it replaces the resource.",
+		Required:            true,
+		PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+		Validators:          idValidators(),
+	}
+}
+
+// Store is the datastore that an object such as a job belongs to.
+func Store(description string) schema.StringAttribute {
+	return schema.StringAttribute{
+		MarkdownDescription: description,
+		Required:            true,
+		Validators:          idValidators(),
+	}
+}
+
+// Comment is a single-line comment of up to 128 characters. It can't be empty or start or end
+// with whitespace: PBS trims a comment on update, and drops it if that leaves it empty.
+func Comment() schema.StringAttribute {
+	return schema.StringAttribute{
+		MarkdownDescription: "A comment.",
+		Optional:            true,
+		Validators: []validator.String{
+			stringvalidator.LengthAtMost(128),
+			stringvalidator.RegexMatches(commentPattern, ""),
+			trimmed{},
+		},
+	}
+}
+
+// trimmed checks that a string isn't empty and doesn't start or end with whitespace.
+// strings.TrimSpace trims the same characters as Rust's trim, which PBS uses: those with
+// Unicode's White_Space property.
+type trimmed struct{}
+
+func (trimmed) Description(context.Context) string {
+	return "value must not be empty or start or end with whitespace"
+}
+
+func (v trimmed) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (v trimmed) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	s := req.ConfigValue.ValueString()
+	if s == "" || strings.TrimSpace(s) != s {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Attribute Value",
+			fmt.Sprintf("Attribute %s %s, got: %q", req.Path, v.Description(ctx), s))
+	}
+}
+
+// Namespace is a namespace in a datastore, such as "a/b". It can't be empty: unset is the root
+// namespace, and PBS treats an empty one differently on create and update.
+func Namespace(description string) schema.StringAttribute {
+	return schema.StringAttribute{
+		MarkdownDescription: description + " Leave it unset for the datastore's root namespace.",
+		Optional:            true,
+		Validators: []validator.String{
+			stringvalidator.LengthAtLeast(1),
+			stringvalidator.LengthAtMost(256),
+			stringvalidator.RegexMatches(nsPattern, ""),
+		},
+	}
+}
+
+// MaxDepth is how many levels of namespaces below a namespace a job covers.
+func MaxDepth(description string) schema.Int64Attribute {
+	return schema.Int64Attribute{
+		MarkdownDescription: description,
+		Optional:            true,
+		Validators:          []validator.Int64{int64validator.Between(0, 7)},
+	}
+}
+
+// Bool is a boolean with PBS's default. It's never null: PBS doesn't keep a boolean set to its
+// default, so BoolToAPI writes the default by clearing the property, and BoolFromAPI reads an
+// unset property as the default.
+func Bool(description string, def bool) schema.BoolAttribute {
+	return schema.BoolAttribute{
+		MarkdownDescription: fmt.Sprintf("%s Defaults to `%t`.", description, def),
+		Optional:            true,
+		Computed:            true,
+		Default:             booldefault.StaticBool(def),
+	}
+}
+
+// BoolToAPI converts a Bool attribute for the API: nil for the default.
+func BoolToAPI(v types.Bool, def bool) *bool {
+	if v.ValueBool() == def {
+		return nil
+	}
+	b := v.ValueBool()
+	return &b
+}
+
+// BoolFromAPI converts a property for a Bool attribute: the default when it isn't set.
+func BoolFromAPI(v *bool, def bool) types.Bool {
+	if v == nil {
+		return types.BoolValue(def)
+	}
+	return types.BoolValue(*v)
+}

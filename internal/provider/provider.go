@@ -16,6 +16,7 @@ import (
 
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/pbs"
 	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/prunejob"
+	"github.com/eyebrowkang/terraform-provider-pbs/internal/resources/verifyjob"
 )
 
 // supportedMajor is the major version of PBS that the provider supports.
@@ -146,6 +147,7 @@ func setting(resp *provider.ConfigureResponse, v types.String, attribute, env st
 func (p *pbsProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		prunejob.New,
+		verifyjob.New,
 	}
 }
 
