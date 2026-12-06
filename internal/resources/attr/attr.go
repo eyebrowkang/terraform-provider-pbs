@@ -22,6 +22,7 @@ import (
 var (
 	idPattern      = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)$`)
 	commentPattern = regexp.MustCompile(`^[[:^cntrl:]]*$`)
+	authIDPattern  = regexp.MustCompile(`^(?:(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)|(?:[^\s:/[:cntrl:]]+)@(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)!(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))$`)
 	nsPattern      = regexp.MustCompile(`^(?:(?:(?:[A-Za-z0-9_][A-Za-z0-9._\-]*)/){0,7}(?:[A-Za-z0-9_][A-Za-z0-9._\-]*))?$`)
 )
 
@@ -48,6 +49,11 @@ func Store(description string) schema.StringAttribute {
 	}
 }
 
+// AuthIDValidators check a user ID or an API token ID, such as "sync@pbs" or "sync@pbs!main".
+func AuthIDValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthBetween(3, 64), stringvalidator.RegexMatches(authIDPattern, "")}
+}
+
 // Comment is a single-line comment of up to 128 characters. It can't be empty or start or end
 // with whitespace: PBS trims a comment on update, and drops it if that leaves it empty.
 func Comment() schema.StringAttribute {
@@ -59,6 +65,26 @@ func Comment() schema.StringAttribute {
 			stringvalidator.RegexMatches(commentPattern, ""),
 			trimmed{},
 		},
+	}
+}
+
+// Secret wraps a validator of a secret, such as a password, so that its error doesn't repeat
+// the value: validators such as stringvalidator.RegexMatches quote the value they reject,
+// and Sensitive doesn't hide it there.
+func Secret(v validator.String) validator.String {
+	return secret{v}
+}
+
+type secret struct {
+	validator.String
+}
+
+func (s secret) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	var inner validator.StringResponse
+	s.String.ValidateString(ctx, req, &inner)
+	if inner.Diagnostics.HasError() {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Attribute Value",
+			fmt.Sprintf("Attribute %s %s.", req.Path, s.Description(ctx)))
 	}
 }
 

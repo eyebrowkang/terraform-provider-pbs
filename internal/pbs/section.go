@@ -67,12 +67,12 @@ func (s Section[T]) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// notFound turns err into ErrNotFound if the object doesn't exist. PBS answers with HTTP 400
-// for a missing object, as for other errors, so the list of objects decides, not the
-// message.
+// notFound turns err into ErrNotFound if the object doesn't exist. PBS mostly answers with
+// HTTP 400 for a missing object, as for other errors, and some deletes with 404, so the list
+// of objects decides, not the status or the message.
 func (s Section[T]) notFound(ctx context.Context, id string, err error) error {
 	var pbsErr *Error
-	if !errors.As(err, &pbsErr) || pbsErr.StatusCode != http.StatusBadRequest {
+	if !errors.As(err, &pbsErr) || (pbsErr.StatusCode != http.StatusBadRequest && pbsErr.StatusCode != http.StatusNotFound) {
 		return err
 	}
 	var objects []map[string]any

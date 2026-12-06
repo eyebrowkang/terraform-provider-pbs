@@ -98,7 +98,8 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 ### 密钥
 
 - 配置交给 PBS 的密钥（例如 remote 的密码）是 write-only 属性，不进 plan，也不进 state。要修改，
-  就改对应的版本属性：`password_wo` 和 `password_wo_version` 配对。
+  就改对应的版本属性：`password_wo` 和 `password_wo_version` 配对。关于密钥的错误信息（例如校验
+  失败）不会重复密钥本身。
 - token 的 secret 由 PBS 在创建 token 时生成，只返回这一次。它必须在 state 里才能被使用，是
   `Sensitive` 属性。存有 token secret 的 state 要加密保存。
 - `secret_version` 改变时，provider 用 PBS 的 `regenerate` 原地更换 token 的 secret。如果改为
@@ -108,8 +109,8 @@ plan 时的 digest，同一次 apply 里更新两个 prune 任务，第二个会
 
 - API schema 允许的校验都在 plan 时完成：格式、范围和枚举。
 - 错误信息保留 PBS 自己的原文。
-- 请求不存在的对象时，PBS 返回 HTTP 400 和一条消息，不是 404。provider 把对象从 state 中移除之前，
-  先列出对象确认它确实不存在，不靠匹配消息文本。
+- 请求不存在的对象时，PBS 大多返回 HTTP 400 和一条消息，有些删除请求返回 404。provider 把对象
+  从 state 中移除之前，先列出对象确认它确实不存在，不靠匹配消息文本。
 - 创建和删除 datastore 是 PBS 的任务。provider 等待任务结束，有超时上限。即使任务随后失败（例如
   目录非空），请求本身也会成功，所以以任务的结果为准。任务失败时报告它的状态和日志的最后几行。
 
@@ -164,7 +165,7 @@ internal/conformance/    the check against PBS's API schema
   Proxmox 仓库里的确切版本，仓库密钥用 SHA-256 校验。容器直接运行 PBS 的两个守护进程，不用 systemd，
   所以不需要特权。`testacc/run.sh` 每次运行都启动一个新容器。每个资源都测试创建、更新、清除属性、
   import 和销毁，以及上面的保证：销毁 datastore 后数据还在、有备份的 namespace 无法销毁。测试也检查
-  本文依赖的 PBS 行为，例如对不存在的对象返回 HTTP 400。
+  本文依赖的 PBS 行为，例如对不存在的对象返回的状态码。
 - 文档里的示例都在测试中运行。
 
 ## 文档

@@ -21,6 +21,9 @@ type Object[M, T any] struct {
 	ID      func(M) string
 	ToAPI   func(M) T
 	FromAPI func(T) M
+	// Keep, if set, copies the attributes that aren't API properties, such as
+	// password_wo_version, from the plan or the prior state to a model that FromAPI returned.
+	Keep func(to *M, from M)
 }
 
 // Create creates the object from the plan, then reads it back into the state.
@@ -34,7 +37,7 @@ func (o Object[M, T]) Create(ctx context.Context, c *pbs.Client, req resource.Cr
 		resp.Diagnostics.AddError("Unable to create "+o.Kind, err.Error())
 		return
 	}
-	o.ReadBack(ctx, c, o.ID(plan), &resp.State, &resp.Diagnostics, "Unable to read "+o.Kind+" after creating it")
+	o.ReadBack(ctx, c, plan, &resp.State, &resp.Diagnostics, "Unable to read "+o.Kind+" after creating it")
 }
 
 // Read reads the object into the state, or removes it from the state if it's gone.
@@ -53,7 +56,7 @@ func (o Object[M, T]) Read(ctx context.Context, c *pbs.Client, req resource.Read
 		resp.Diagnostics.AddError("Unable to read "+o.Kind, err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, o.FromAPI(v))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, o.fromAPI(v, state))...)
 }
 
 // Update replaces the object's properties with the plan's, then reads it back into the
@@ -68,7 +71,7 @@ func (o Object[M, T]) Update(ctx context.Context, c *pbs.Client, req resource.Up
 		resp.Diagnostics.AddError("Unable to update "+o.Kind, err.Error())
 		return
 	}
-	o.ReadBack(ctx, c, o.ID(plan), &resp.State, &resp.Diagnostics, "Unable to read "+o.Kind+" after updating it")
+	o.ReadBack(ctx, c, plan, &resp.State, &resp.Diagnostics, "Unable to read "+o.Kind+" after updating it")
 }
 
 // Delete deletes the object.
@@ -83,13 +86,21 @@ func (o Object[M, T]) Delete(ctx context.Context, c *pbs.Client, req resource.De
 	}
 }
 
-// ReadBack reads the object into the state after a write. The state is what PBS has, not
-// what was sent.
-func (o Object[M, T]) ReadBack(ctx context.Context, c *pbs.Client, id string, state *tfsdk.State, diags *diag.Diagnostics, summary string) {
-	v, err := o.Section(c).Get(ctx, id)
+// ReadBack reads the object of the plan into the state after a write. The state is what PBS
+// has, not what was sent.
+func (o Object[M, T]) ReadBack(ctx context.Context, c *pbs.Client, plan M, state *tfsdk.State, diags *diag.Diagnostics, summary string) {
+	v, err := o.Section(c).Get(ctx, o.ID(plan))
 	if err != nil {
 		diags.AddError(summary, err.Error())
 		return
 	}
-	diags.Append(state.Set(ctx, o.FromAPI(v))...)
+	diags.Append(state.Set(ctx, o.fromAPI(v, plan))...)
+}
+
+func (o Object[M, T]) fromAPI(v T, from M) M {
+	m := o.FromAPI(v)
+	if o.Keep != nil {
+		o.Keep(&m, from)
+	}
+	return m
 }
